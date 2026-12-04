@@ -1,0 +1,7 @@
+hidapi
+pillow
+psutil
+pyobjc-framework-Cocoa
+pyobjc-framework-WebKit
+pyobjc-framework-Quartz
+py2app

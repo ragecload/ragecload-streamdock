@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Stream Dock
+Comment=Pilote et configuration du Stream Dock 293S
+Exec=@BIN@
+Icon=@ICON@
+Terminal=false
+Categories=Utility;

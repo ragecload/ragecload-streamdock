@@ -1,0 +1,2 @@
+L'app Windows (Stream-Dock-Windows.zip) se compile sur un PC Windows avec ../build.bat :
+un .exe Windows ne peut pas etre fabrique depuis un Mac. Le zip produit arrive ici.

@@ -1,0 +1,6 @@
+hidapi
+pillow
+psutil
+pystray
+python-xlib
+pyinstaller

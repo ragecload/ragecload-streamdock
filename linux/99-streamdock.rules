@@ -1,0 +1,3 @@
+# Stream Dock 293S (Mirabox, USB 5548:6670) : accès sans sudo pour l'utilisateur connecté
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="6670", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="6670", MODE="0660", TAG+="uaccess"

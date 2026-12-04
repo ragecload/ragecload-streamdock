@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stream Dock — code d'accès</title>
+<style>
+  :root { --bg:#1c1c1e; --panel:#2c2c2e; --line:#3a3a3c; --text:#f2f2f7; --muted:#8e8e93; --accent:#0a84ff; --err:#ff453a; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:var(--bg); color:var(--text); font:14px -apple-system, "Segoe UI", system-ui, sans-serif; }
+  form { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:28px; width:320px; }
+  h1 { font-size:18px; margin:0 0 6px; font-weight:600; }
+  p { color:var(--muted); margin:0 0 18px; line-height:1.4; }
+  input { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg);
+          color:var(--text); font:600 20px ui-monospace, Menlo, Consolas, monospace; letter-spacing:3px;
+          text-align:center; text-transform:uppercase; }
+  input:focus { outline:none; border-color:var(--accent); }
+  button { width:100%; margin-top:12px; padding:10px; border:none; border-radius:8px; background:var(--accent);
+           color:#fff; font:600 14px inherit; cursor:pointer; }
+  button:disabled { opacity:.5; }
+  .err { color:var(--err); min-height:18px; margin-top:10px; font-size:13px; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>Stream Dock</h1>
+  <p>Saisis le code d'accès affiché dans le menu de l'app Stream Dock, sur l'ordinateur.</p>
+  <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX" maxlength="9" autofocus>
+  <button id="go">Se connecter</button>
+  <div class="err" id="err"></div>
+</form>
+<script>
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const go = document.getElementById('go'), err = document.getElementById('err');
+  go.disabled = true; err.textContent = '';
+  try {
+    const r = await fetch('/api/login', {method:'POST', body:JSON.stringify({code:document.getElementById('code').value})});
+    if (r.ok) return location.reload();
+    err.textContent = (await r.json()).error || 'Code incorrect';
+  } catch (_) { err.textContent = "L'app Stream Dock ne répond pas."; }
+  go.disabled = false;
+};
+</script>
+</body>
+</html>

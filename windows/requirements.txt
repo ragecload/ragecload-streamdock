@@ -1,0 +1,11 @@
+hidapi
+pillow
+psutil
+pystray
+pynput
+pycaw
+comtypes
+winrt-runtime
+winrt-Windows.Foundation
+winrt-Windows.Media.Control
+pyinstaller

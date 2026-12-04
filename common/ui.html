@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Stream Dock</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f4f4f6; --panel:#fff; --line:#d9d9de; --text:#1d1d1f; --muted:#6e6e73; --accent:#0a84ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1c1c1e; --panel:#2c2c2e; --line:#3a3a3c; --text:#f5f5f7; --muted:#98989d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px -apple-system, BlinkMacSystemFont, sans-serif; background:var(--bg); color:var(--text); display:flex; height:100vh; -webkit-user-select:none; user-select:none; }
+  main { flex:1; padding:20px 24px; overflow:auto; }
+  aside { width:300px; background:var(--panel); border-left:1px solid var(--line); padding:18px; overflow:auto; }
+  header { display:flex; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  h1 { font-size:17px; margin:0; font-weight:600; }
+  .status { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#ff453a; }
+  .dot.on { background:#30d158; }
+  .spacer { flex:1; }
+  .device { display:inline-flex; gap:18px; background:#111; padding:18px; border-radius:16px; box-shadow:0 6px 24px rgba(0,0,0,.25); }
+  .grid { display:grid; grid-template-columns:repeat(5, 86px); gap:12px; }
+  .side { display:grid; grid-template-rows:repeat(3, 94px); gap:0; border-radius:10px; overflow:hidden; align-self:center; outline:1px solid #2a2a2e; }
+  .key { width:86px; height:86px; border-radius:10px; overflow:hidden; border:2px solid transparent; cursor:pointer; background:#222; transition:transform .08s; }
+  .side .key { width:94px; height:94px; border-radius:0; border:none; position:relative; }
+  .side .key.sel::after { content:''; position:absolute; inset:0; box-shadow:inset 0 0 0 2px var(--accent); }
+  .side .key.sel.top::after { border-radius:10px 10px 0 0; }
+  .side .key.segmid::after { box-shadow:inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
+  .side .key.segtop::after { box-shadow:inset 2px 2px 0 var(--accent), inset -2px 0 0 var(--accent); }
+  .side .key.segbot::after { box-shadow:inset 2px -2px 0 var(--accent), inset -2px 0 0 var(--accent); }
+  .side .key.hit { transform:none; }
+  .seg { background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:4px 10px 10px; margin-top:8px; }
+  .chips { display:flex; gap:6px; }
+  .chips button { flex:1; padding:5px 0; }
+  .chips button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  hr { border:none; border-top:1px solid var(--line); margin:18px 0 4px; }
+  .key img { width:100%; height:100%; display:block; pointer-events:none; }
+  .key.sel { border-color:var(--accent); }
+  .key.hit { transform:scale(.92); border-color:#30d158; }
+  .key.over { border-color:#ffd60a; }
+  .hint { color:var(--muted); font-size:12px; margin-top:12px; }
+  label { display:block; font-size:11px; color:var(--muted); margin:12px 0 4px; text-transform:uppercase; letter-spacing:.04em; }
+  input[type=text], select, textarea { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; -webkit-user-select:text; user-select:text; }
+  textarea { resize:vertical; min-height:54px; font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+  .row { display:flex; gap:8px; align-items:center; }
+  input[type=color] { width:40px; height:28px; border:none; padding:0; background:none; }
+  button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .actions { display:flex; gap:8px; margin-top:18px; flex-wrap:wrap; }
+  .preview { width:28px; height:28px; border-radius:7px; overflow:hidden; background:#000; flex:none; outline:1px solid var(--line); }
+  .ehead { display:flex; align-items:center; gap:10px; }
+  .preview img { width:100%; height:100%; }
+  .help { font-size:11px; color:var(--muted); margin-top:4px; line-height:1.4; }
+  .empty { color:var(--muted); margin-top:40px; text-align:center; }
+  input[type=range] { width:120px; }
+  #toasts { position:fixed; left:calc((100% - 300px) / 2); bottom:22px; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none; z-index:10; }
+  .toast { background:rgba(40,40,44,.94); color:#fff; padding:9px 16px; border-radius:10px; font-size:13px; font-weight:500;
+    box-shadow:0 6px 20px rgba(0,0,0,.3); opacity:0; transform:translateY(10px); transition:opacity .2s, transform .2s; }
+  .toast.show { opacity:1; transform:none; }
+  .toast.err { background:#d70015; }
+  .crumbs { display:flex; align-items:center; gap:6px; margin:-6px 0 12px; font-size:13px; min-height:20px; }
+  .crumbs a { color:var(--accent); cursor:pointer; text-decoration:none; }
+  .crumbs b { font-weight:600; }
+  .crumbs .sep { color:var(--muted); }
+  .device.off .key img { opacity:.25; }
+  .tabs { display:flex; gap:6px; margin-top:14px; }
+  .tabs button { flex:1; display:flex; align-items:center; gap:6px; justify-content:center; padding:4px; }
+  .tabs button img { width:26px; height:26px; border-radius:5px; }
+  .tabs button.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .check { display:flex; align-items:center; gap:6px; margin-top:12px; font-size:12px; }
+  .check input { margin:0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Stream Dock</h1>
+    <span class="status" title="Liaison USB avec le Stream Dock"><span id="dot" class="dot"></span><span id="conn">…</span></span>
+    <span class="status" title="Réglable dans le menu de l'icône Stream Dock (barre des menus)"><span id="wdot" class="dot"></span><span id="web">…</span></span>
+    <span class="spacer"></span>
+    <span class="row">Page
+      <select id="page" style="width:auto"></select>
+      <button id="renPage" title="Renommer la page">✎</button>
+      <button id="addPage" title="Nouvelle page">＋</button>
+      <button id="delPage" title="Supprimer la page">－</button>
+    </span>
+    <span class="row">☀︎ <input id="bright" type="range" min="0" max="100"></span>
+    <span class="row" title="Éteint l'écran du Stream Dock quand le Mac n'est plus utilisé">Veille
+      <select id="idle" style="width:auto"></select></span>
+    <span class="row" title="Effet sur le Stream Dock quand on change de page">Transition
+      <select id="trans" style="width:auto"></select>
+      <input id="tms" type="range" min="50" max="3000" step="10" style="width:90px" title="Durée de la transition">
+      <input id="tmsn" type="number" min="50" max="3000" step="10" title="Durée en millisecondes (50 à 3000)"
+        style="width:64px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text">
+      <span style="color:var(--muted)">ms</span>
+      <button id="tplay" title="Essayer la transition sur le Stream Dock">▶︎</button></span>
+
+  </header>
+  <nav id="crumbs" class="crumbs"></nav>
+  <div class="device">
+    <div class="grid" id="grid"></div>
+    <div class="side" id="side"></div>
+  </div>
+</main>
+<div id="toasts"></div>
+<aside id="editor"><p class="empty">Sélectionne une touche</p></aside>
+
+<script>
+const IDLE = [0,1,2,5,10,15,30,60];
+let S = null, sel = null, dirty = false, dragFrom = null, OBS_LISTS = null;
+const $ = id => document.getElementById(id);
+// Jeton donné par l'app à sa fenêtre : envoyé à chaque requête (marche même si l'accès navigateur est coupé).
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const api = async (p, body) => {
+  const headers = {'X-Token': TOKEN};
+  if (body) headers['Content-Type'] = 'application/json';
+  const r = await fetch(p, body ? {method:'POST', headers, body:JSON.stringify(body)} : {headers});
+  const j = await r.json();
+  if (!r.ok) { const err = j.error || ('Erreur ' + r.status); if (body) toast(err, true); throw new Error(err); }
+  if (body) { const m = saved(p, body); if (m) toast(m); }
+  return j;
+};
+// Message de confirmation après chaque enregistrement (rien pour la navigation et les essais).
+function saved(p, b) {
+  switch (p) {
+    case '/api/key': return Object.keys(b).length > 1 ? 'Touche enregistrée' : 'Touche effacée';
+    case '/api/back': return b.reset ? 'Touche Retour remise par défaut' : 'Touche Retour enregistrée';
+    case '/api/side': return 'Colonne de droite enregistrée';
+    case '/api/obs': return 'Connexion OBS enregistrée';
+    case '/api/drop': return 'Ajouté sur le Stream Dock';
+    case '/api/swap': return 'Déplacement enregistré';
+    case '/api/brightness': return 'Luminosité enregistrée';
+    case '/api/idle': return 'Mise en veille enregistrée';
+    case '/api/transition': return (b.mode || b.ms != null) ? 'Transition enregistrée' : '';
+    case '/api/page': return b.op === 'add' ? 'Page créée' : b.op === 'delete' ? 'Page supprimée' : b.op === 'rename' ? 'Page renommée' : '';
+  }
+  return '';
+}
+function toast(msg, err) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (err ? ' err' : ''); t.textContent = (err ? '⚠︎ ' : '✓ ') + msg;
+  $('toasts').appendChild(t);
+  requestAnimationFrame(() => t.classList.add('show'));
+  setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, err ? 3500 : 1800);
+}
+function offline(msg) {
+  $('dot').className = 'dot'; $('conn').textContent = msg; $('wdot').className = 'dot'; $('web').textContent = '';
+}
+
+const ACTIONS = {
+  none: ['Aucune', ''],
+  open: ['Ouvrir une app / un fichier / un lien', 'Nom d\'app (Safari), chemin (/Applications/…), ou URL (https://…)'],
+  shell: ['Commande shell', 'Ex. : say bonjour   ou   ~/scripts/mon-script.sh'],
+  hotkey: ['Raccourci clavier', 'Ex. : cmd+shift+4, ctrl+left, cmd+space, f5. Nécessite l\'autorisation Accessibilité.'],
+  text: ['Taper un texte', 'Le texte est tapé dans l\'app au premier plan. Nécessite Accessibilité.'],
+  play_pause: ['Lecture / pause (musique, vidéo)', ''], next_track: ['Morceau suivant', ''], prev_track: ['Morceau précédent', ''],
+  volume_up: ['Volume +', ''], volume_down: ['Volume −', ''], mute: ['Muet on/off', ''],
+  page: ['Aller à une page', 'Nom de la page'],
+  mic_mute: ['Couper / rétablir le micro (fifine SC3)', 'Appareil audio : laisse vide pour la fifine SC3, ou tape une partie de son nom (ex. « MacBook »).'],
+  out_mute: ['Couper / rétablir le son de la fifine SC3', 'Appareil audio : laisse vide pour la fifine SC3, ou tape une partie de son nom.'],
+  screen_off: ['Éteindre l\'écran du Stream Dock', ''],
+  obs_media: ['OBS : lancer un média (son, vidéo)', 'Nom de la source média dans OBS (ex. « Applaudissements »). Elle est affichée dans la scène en cours puis relancée depuis le début.'],
+  obs_scene: ['OBS : changer de scène', 'Nom de la scène OBS.'],
+  obs_toggle: ['OBS : afficher / masquer une source', 'Nom de la source dans la scène en cours (image, texte, caméra, média…).'],
+  folder: ['Dossier (regroupe d\'autres touches)', ''],
+};
+
+function keyEl(hw, side) {
+  const d = document.createElement('div');
+  d.className = 'key'; d.dataset.hw = hw; d.draggable = !side;
+  d.innerHTML = '<img>';
+  d.onclick = () => select(hw);
+  d.ondblclick = () => { const k = S.keys[hw];
+    if (!side && S.back === hw) goPage(S.path[S.path.length - 2][0]);
+    else if (!side && k && k.action === 'folder') goPage(k.value); };
+  if (!side) {
+    const clearOver = () => document.querySelectorAll('.key.over').forEach(k => k.classList.remove('over'));
+    d.ondragstart = () => { dragFrom = hw; };
+    d.ondragend = () => { dragFrom = null; clearOver(); };
+    d.ondragover = e => { e.preventDefault();
+      const files = [...(e.dataTransfer.types || [])].includes('Files');
+      if (files || (dragFrom && dragFrom !== hw)) d.classList.add('over'); };
+    d.ondragleave = () => d.classList.remove('over');
+    d.ondrop = async e => { e.preventDefault(); clearOver();
+      // Depuis un navigateur : seul le nom est connu, l'app est cherchée dans /Applications.
+      if (!dragFrom && e.dataTransfer.files.length) {
+        return dropOn(hw, {names: [...e.dataTransfer.files].map(f => f.name)});
+      }
+      if (dragFrom && dragFrom !== hw) { S = await api('/api/swap', {a:dragFrom, b:hw}); paint(); if (sel) select(sel, true); } };
+  }
+  return d;
+}
+
+async function dropOn(hw, what) {
+  try { S = await api('/api/drop', {hw, ...what}); dirty = false; paint(); select(hw, true); }
+  catch (e) { /* message déjà affiché */ }
+}
+// Appelé par l'app macOS quand on lâche des apps / fichiers sur la fenêtre.
+window.dropFiles = (x, y, paths) => {
+  document.querySelectorAll('.key.over').forEach(k => k.classList.remove('over'));
+  const el = document.elementFromPoint(x, y)?.closest('#grid .key');
+  if (el) dropOn(Number(el.dataset.hw), {paths});
+};
+
+function build() {
+  $('grid').innerHTML = ''; $('side').innerHTML = '';
+  S.grid.forEach(hw => $('grid').appendChild(keyEl(hw, false)));
+  S.side.forEach(hw => $('side').appendChild(keyEl(hw, true)));
+}
+
+function paint() {
+  $('dot').className = 'dot' + (S.connected ? ' on' : '');
+  $('conn').textContent = S.connected ? 'Appareil USB branché' : 'Appareil USB non détecté — branche le Stream Dock';
+  $('wdot').className = 'dot' + (S.web_enabled ? ' on' : '');
+  $('web').textContent = S.web_enabled ? 'Accès navigateur : autorisé' : 'Accès navigateur : bloqué (app seulement)';
+  if (document.activeElement !== $('bright')) $('bright').value = S.brightness;
+  $('idle').value = S.idle_minutes;
+  if (!$('trans').options.length)
+    $('trans').innerHTML = Object.entries(S.transitions).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
+  $('trans').value = S.transition;
+  if (document.activeElement !== $('tms')) $('tms').value = S.transition_ms;
+  if (document.activeElement !== $('tmsn')) $('tmsn').value = S.transition_ms;
+  $('tms').disabled = $('tmsn').disabled = S.transition === 'none';
+  document.querySelector('.device').classList.toggle('off', S.screen_off);
+  const ps = $('page');
+  if (ps.options.length !== S.pages.length || [...ps.options].some((o,i)=>o.value!==S.pages[i]))
+    ps.innerHTML = S.pages.map(p => `<option>${p.replace(/</g,'&lt;')}</option>`).join('');
+  ps.value = S.path[0][0];
+  $('delPage').disabled = S.path.length > 1;
+  const crumbs = S.path.length > 1 ? S.path.map(([n, t], i) => i === S.path.length - 1
+      ? `<b>📁 ${esc(t)}</b>` : `<a data-p="${esc(n)}">${i ? '📁 ' : ''}${esc(t)}</a><span class="sep">›</span>`).join('') : '';
+  if ($('crumbs').dataset.v !== crumbs) {
+    $('crumbs').dataset.v = crumbs; $('crumbs').innerHTML = crumbs;
+    $('crumbs').querySelectorAll('a').forEach(a => a.onclick = () => goPage(a.dataset.p));
+  }
+  document.querySelectorAll('.key').forEach(el => {
+    const hw = el.dataset.hw;
+    el.querySelector('img').src = 'data:image/png;base64,' + S.previews[hw];
+    const sideIdx = S.side.indexOf(Number(hw));
+    if (sideIdx >= 0) {
+      const selIdx = S.side.indexOf(Number(sel)), seg = selIdx >= 0 ? segAt(selIdx) : null;
+      const inSeg = seg && sideIdx >= seg.start && sideIdx < seg.start + seg.span;
+      el.classList.remove('sel','segtop','segmid','segbot');
+      if (inSeg) {
+        if (seg.span === 1) el.classList.add('sel');
+        else el.classList.add(sideIdx === seg.start ? 'segtop' : sideIdx === seg.start + seg.span - 1 ? 'segbot' : 'segmid');
+      }
+    } else el.classList.toggle('sel', String(sel) === hw);
+    el.classList.toggle('hit', !!S.pressed[hw]);
+    if (sideIdx < 0) { el.draggable = Number(hw) !== S.back; el.title = Number(hw) === S.back ? 'Retour : clic pour choisir son icône, double-clic pour revenir. Glisse une touche ici pour la sortir du dossier.' : ''; }
+  });
+}
+
+function segAt(slot) {  // segment de la colonne qui couvre la zone `slot`
+  let start = 0;
+  for (let i = 0; i < S.side_layout.length; i++) {
+    const g = S.side_layout[i];
+    if (slot < start + g.span) return {...g, index:i, start};
+    start += g.span;
+  }
+}
+function setSegment(slot, patch) {
+  // Reconstruit la liste des segments après modification de celui qui couvre `slot`.
+  const cur = segAt(slot), start = cur.start, old = S.side_layout[cur.index];
+  const next = {...old, ...patch};
+  if (patch.type && patch.type !== old.type) next.accent = S.widget_types[next.type][1];
+  if (next.type === 'static') next.span = 1;
+  next.span = Math.max(1, Math.min(3 - start, next.span || 1));
+  const newEnd = start + next.span, out = [];
+  let st = 0;
+  S.side_layout.forEach((g, i) => {
+    const end = st + g.span;
+    if (i === cur.index) {
+      out.push(next);
+      for (let k = newEnd; k < end; k++) out.push({type:'static', span:1});   // zones libérées
+    } else if (end <= start || st >= newEnd) out.push(g);                     // non touché
+    else for (let k = Math.max(st, newEnd); k < end; k++) out.push({type:'static', span:1}); // rogné
+    st = end;
+  });
+  return out;
+}
+async function saveSide(layout) { S = await api('/api/side', {segments: layout}); paint(); }
+
+function sideEditor(hw) {
+  const slot = S.side.indexOf(Number(hw)), g = segAt(slot), T = S.widget_types;
+  const types = Object.entries(T).map(([k,[n]]) => `<option value="${k}">${n}</option>`).join('');
+  const maxSpan = 3 - g.start;
+  const spans = [1,2,3].map(n => `<button data-span="${n}" ${n > maxSpan ? 'disabled' : ''} class="${g.span===n?'on':''}">${n}</button>`).join('');
+  return `
+    <div class="row" style="justify-content:space-between"><h1>Colonne de droite</h1></div>
+    <div class="seg">
+      <label>Contenu (zone ${slot+1} sur 3)</label><select id="w_type">${types}</select>
+      ${g.type === 'static' ? '' : `
+      <label>Hauteur</label><div class="chips" id="w_span">${spans}</div>
+      <label>Couleur d'accent</label><input type="color" id="w_acc">
+      <label>Couleur de fond</label><div class="row"><input type="color" id="w_bg"><button id="w_bgreset">Par défaut</button></div>
+      ${g.type === 'text' ? '<label>Texte</label><textarea id="w_val" rows="2" placeholder="Une ligne par ligne"></textarea><button id="w_save" style="margin-top:8px">Appliquer</button>' : ''}`}
+    </div>
+    <div class="help">La colonne n'a pas de séparation : un widget sur 2 ou 3 zones s'affiche d'un seul tenant.</div>`;
+}
+function bindSide(hw) {
+  const slot = S.side.indexOf(Number(hw)), g = segAt(slot);
+  $('w_type').value = g.type;
+  $('w_type').onchange = async e => { await saveSide(setSegment(slot, {type:e.target.value})); select(hw, true); };
+  if (g.type === 'static') return;
+  $('w_acc').value = g.accent;
+  $('w_acc').onchange = e => saveSide(setSegment(slot, {accent:e.target.value}));
+  $('w_bg').value = g.bg || S.widget_bg;
+  $('w_bg').onchange = async e => { await saveSide(setSegment(slot, {bg:e.target.value})); select(hw, true); };
+  $('w_bgreset').style.display = g.bg ? '' : 'none';
+  $('w_bgreset').onclick = async () => { await saveSide(setSegment(slot, {bg:undefined})); select(hw, true); };
+  $('w_span').querySelectorAll('button').forEach(b => b.onclick = async () => {
+    await saveSide(setSegment(slot, {span:Number(b.dataset.span)})); select(hw, true); });
+  if ($('w_save')) { $('w_val').value = g.value || ''; $('w_save').onclick = () => saveSide(setSegment(slot, {value:$('w_val').value})); }
+}
+
+const esc = t => String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+async function goPage(name) {   // ouvre une page ou un dossier (aussi sur le Stream Dock)
+  if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
+  dirty = false; sel = null;
+  S = await api('/api/page', {op:'select', name});
+  $('editor').innerHTML = '<p class="empty">Sélectionne une touche</p>'; paint();
+}
+
+function backEditor(hw) {
+  // Touche « Retour » d'un dossier : seule son apparence se choisit (son action est toujours de revenir).
+  const cur = S.back_face.folder || S.back_face.all || {};
+  let icon = cur.icon || null, iconData = null;
+  $('editor').innerHTML = `
+    <div class="ehead"><div class="preview"><img id="pv"></div><h1>Touche Retour</h1></div>
+    <div class="help">Cette touche ramène au niveau du dessus. Choisis son apparence. Double-clic dessus pour revenir.</div>
+    <label>Texte</label><textarea id="f_label" rows="2" placeholder="Libellé (optionnel)"></textarea>
+    <label>Image</label>
+    <div class="row"><input type="file" id="f_file" accept="image/*" style="flex:1;min-width:0">
+      <button id="f_noimg" title="Retirer l'image">✕</button></div>
+    <label>Couleurs (fond / texte)</label>
+    <div class="row"><input type="color" id="f_bg"><input type="color" id="f_fg"></div>
+    <label>Appliquer à</label>
+    <select id="f_scope"><option value="folder">Ce dossier seulement</option><option value="all">Tous les dossiers</option></select>
+    <div class="actions">
+      <button class="primary" id="save">Enregistrer</button>
+      <button id="reset" title="Revenir à la flèche ‹ d'origine">Par défaut</button>
+      <button id="goback">‹ Revenir</button>
+    </div>`;
+  $('f_label').value = cur.label || '';
+  $('f_bg').value = cur.bg || '#2c2c2e'; $('f_fg').value = cur.fg || '#ffffff';
+  $('f_scope').value = S.back_face.folder ? 'folder' : 'all';
+  $('pv').src = 'data:image/png;base64,' + S.previews[hw];
+  $('editor').querySelectorAll('input,textarea,select').forEach(i => i.addEventListener('input', () => dirty = true));
+  $('f_file').onchange = e => { const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader(); r.onload = () => { iconData = r.result; icon = null; dirty = true; }; r.readAsDataURL(f); };
+  $('f_noimg').onclick = () => { icon = null; iconData = null; $('f_file').value = ''; dirty = true; };
+  const done = () => { dirty = false; paint(); backEditor(hw); };
+  $('save').onclick = async () => {
+    const body = {scope:$('f_scope').value, label:$('f_label').value, emoji:'', bg:$('f_bg').value, fg:$('f_fg').value};
+    if (icon) body.icon = icon; if (iconData) body.icon_data = iconData;
+    if (!body.label && !body.emoji && !body.icon && !body.icon_data) return toast('Choisis au moins un texte ou une image.', true);
+    S = await api('/api/back', body); done();
+  };
+  $('reset').onclick = async () => { S = await api('/api/back', {scope:$('f_scope').value, reset:true}); done(); };
+  $('goback').onclick = () => goPage(S.path[S.path.length - 2][0]);
+  paint();
+}
+
+function select(hw, force) {
+  if (dirty && !force && !confirm('Abandonner les modifications non enregistrées ?')) return;
+  sel = hw; dirty = false;
+  if (S.back === hw) return backEditor(hw);
+  const k = S.keys[hw] || {}, side = S.side.includes(Number(hw));
+  if (side && segAt(S.side.indexOf(Number(hw))).type !== 'static') {
+    $('editor').innerHTML = sideEditor(hw); bindSide(hw); paint(); return;
+  }
+  const opts = Object.entries(ACTIONS).map(([v,[t]]) => `<option value="${v}">${t}</option>`).join('');
+  // Touche à bascule : deux états (fond, image, action) ; l'appui exécute l'état affiché puis passe à l'autre.
+  const FIELDS = ['label','emoji','bg','fg','action','value','icon'];
+  const pick = o => Object.fromEntries(FIELDS.filter(f => o && o[f] != null).map(f => [f, o[f]]));
+  const draft = [pick(k), k.alt ? pick(k.alt) : {label: '', bg: k.bg, fg: k.fg}];
+  let toggle = !!k.alt, tab = 0;
+  $('editor').innerHTML = (side ? sideEditor(hw) + '<hr>' : '') + `
+    <div class="ehead"><div class="preview"><img id="pv"></div><h1>${side ? 'Image de cette zone' : 'Touche'}</h1></div>
+    ${side ? '' : `<label class="check" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--text)">
+      <input type="checkbox" id="f_toggle"> Touche à deux états (va-et-vient)</label>
+    <div id="togwrap">
+      <div class="tabs"><button id="tab0"><img id="tpv0">État 1</button><button id="tab1"><img id="tpv1">État 2</button></div>
+      <label>Suivre l'état réel</label>
+      <select id="f_sync"><option value="">Non (alterne à chaque appui)</option>
+        <option value="music">État 2 quand la musique joue (Spotify / Musique)</option>
+        <option value="mute">État 2 quand le son est coupé</option>
+        <option value="mic">État 2 quand le micro est coupé (fifine…)</option>
+        <option value="spk">État 2 quand le son de l'appareil est coupé (fifine…)</option></select>
+    </div>`}
+    <label>Texte</label><textarea id="f_label" rows="2" placeholder="Libellé (optionnel)"></textarea>
+    <label>Image</label>
+    <div class="row"><input type="file" id="f_file" accept="image/*" style="flex:1;min-width:0">
+      <button id="f_noimg" title="Retirer l'image">✕</button></div>
+    <label>Couleurs (fond / texte)</label>
+    <div class="row"><input type="color" id="f_bg"><input type="color" id="f_fg"></div>
+    ${side ? '' : `<label>Action</label><select id="f_action">${opts}</select>
+    <div id="valwrap"><label>Paramètre</label><input type="text" id="f_value" list="obslist" autocomplete="off"><datalist id="obslist"></datalist><div class="help" id="f_help"></div></div>
+    <div id="obswrap" style="display:none">
+      <div class="row" style="margin-top:8px"><span id="obsstat" class="help" style="flex:1;margin:0"></span>
+        <button id="obsrefresh" title="Recharger les scènes et sources depuis OBS">↻</button><button id="obscfg">Connexion OBS…</button></div>
+      <div id="obsform" style="display:none">
+        <label>Adresse d'OBS (ordinateur / port)</label>
+        <div class="row"><input id="obs_host" placeholder="127.0.0.1" style="flex:1;min-width:0"><input id="obs_port" type="number" min="1" max="65535" placeholder="4455" style="width:84px"></div>
+        <label>Mot de passe du serveur WebSocket</label><input id="obs_pw" type="password" autocomplete="off">
+        <div class="help">Dans OBS : Outils → Paramètres du serveur WebSocket → « Activer le serveur WebSocket », puis « Afficher les infos de connexion ».</div>
+        <button id="obssave" style="margin-top:8px">Se connecter</button>
+      </div>
+    </div>
+    <div id="folderwrap" style="display:none"><div class="help">Glisse des touches (ou des apps du Finder) sur le dossier pour les ranger dedans.
+      Sur le Stream Dock, la touche en haut à gauche du dossier sert à revenir. Double-clic sur le dossier pour l'ouvrir ici.
+      Effacer le dossier supprime aussi son contenu.</div>
+      <button id="f_open" style="margin-top:8px">📂 Ouvrir le dossier</button></div>`}
+    <div class="actions">
+      <button class="primary" id="save">Enregistrer</button>
+      ${side ? '' : '<button id="test">Tester</button>'}
+      <button id="clear">Effacer</button>
+    </div>`;
+  if (side) bindSide(hw);
+  $('pv').src = 'data:image/png;base64,' + S.previews[hw];
+  const SAME = '<option value="same">Même action que l\'état 1</option>';
+  const upd = () => { if (side) return; const [, help] = ACTIONS[$('f_action').value] || ['', ''];
+    $('valwrap').style.display = help ? '' : 'none'; $('f_help').textContent = help;
+    const act = $('f_action').value === 'same' ? ((draft[0] || {}).action || '') : $('f_action').value;
+    $('obswrap').style.display = act.startsWith('obs_') ? '' : 'none';
+    if (act.startsWith('obs_')) obsLoad(act); else $('obslist').innerHTML = '';
+    const isF = $('f_action').value === 'folder', saved = (S.keys[hw] || {}).action === 'folder';
+    $('folderwrap').style.display = isF ? '' : 'none'; $('f_open').style.display = saved ? '' : 'none';
+    $('f_toggle').parentElement.style.display = isF ? 'none' : '';
+    if (isF && toggle) { $('f_toggle').checked = false; $('f_toggle').onchange({target: $('f_toggle')}); } };
+  function fill() {  // formulaire <- état affiché
+    const d = draft[tab];
+    $('f_label').value = d.label || '';
+    $('f_bg').value = d.bg || '#000000'; $('f_fg').value = d.fg || '#ffffff'; $('f_file').value = '';
+    if (!side) {
+      $('f_action').innerHTML = (tab === 1 ? SAME : '') + opts;
+      $('f_action').value = d.action || (tab === 1 ? 'same' : 'none'); $('f_value').value = d.value || ''; upd(); }
+  }
+  function read() {  // état affiché <- formulaire
+    const d = draft[tab];
+    Object.assign(d, {label:$('f_label').value, emoji:'', bg:$('f_bg').value, fg:$('f_fg').value});
+    if (!side) { d.action = $('f_action').value; d.value = $('f_value').value;
+      if (d.action === 'same') { delete d.action; delete d.value; }
+      else if (d.action === 'none') { delete d.action; if (tab === 1) d.action = 'none'; } }
+  }
+  function showTabs() {
+    if (side) return;
+    $('togwrap').style.display = toggle ? '' : 'none';
+    [0,1].forEach(i => { $('tab'+i).classList.toggle('on', tab === i);
+      const f = (S.faces || {})[hw]; $('tpv'+i).style.display = f ? '' : 'none'; if (f) $('tpv'+i).src = 'data:image/png;base64,' + f[i]; });
+  }
+  if (!side) {
+    $('f_toggle').checked = toggle; $('f_sync').value = k.sync || '';
+    $('f_toggle').onchange = e => { read(); toggle = e.target.checked; if (!toggle) tab = 0; fill(); showTabs(); dirty = true; };
+    [0,1].forEach(i => $('tab'+i).onclick = () => { read(); tab = i; fill(); showTabs(); });
+    $('f_action').onchange = () => { upd();   // suivi conseillé selon l'action de l'état 1
+      const auto = {play_pause:'music', mute:'mute', mic_mute:'mic', out_mute:'spk'}[$('f_action').value];
+      if (tab === 0 && auto) $('f_sync').value = auto; };
+    $('test').onclick = async () => { await save(); S = await api('/api/test', {hw}); };
+  }
+  // --- OBS : connexion et listes des scènes / sources proposées dans « Paramètre »
+  async function obsLoad(act, force) {
+    const fillList = () => {
+      const L = OBS_LISTS || {}, names = {obs_media: L.media, obs_scene: L.scenes, obs_toggle: L.sources}[act] || [];
+      $('obslist').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
+      $('obsstat').textContent = OBS_LISTS ? `✓ OBS ${L.version || ''} connecté` +
+        (act === 'obs_media' && !names.length ? ' — aucune source média (« Source média » dans OBS)' : '') : '';
+    };
+    if (OBS_LISTS && !force) return fillList();
+    $('obsstat').textContent = 'Connexion à OBS…';
+    try { const r = await fetch('/api/obs_list', {method:'POST', headers:{'X-Token': TOKEN, 'Content-Type':'application/json'}, body:'{}'});
+      const j = await r.json(); if (!r.ok) throw new Error(j.error); OBS_LISTS = j.obs_lists; fillList();
+    } catch (e) { OBS_LISTS = null; $('obslist').innerHTML = ''; $('obsstat').textContent = '⚠︎ ' + e.message; }
+  }
+  if (!side) {
+    $('obsrefresh').onclick = () => obsLoad($('f_action').value, true);
+    $('obscfg').onclick = () => { const f = $('obsform'), open = f.style.display === 'none';
+      f.style.display = open ? '' : 'none';
+      if (open) { $('obs_host').value = S.obs.host; $('obs_port').value = S.obs.port;
+        $('obs_pw').value = ''; $('obs_pw').placeholder = S.obs.has_password ? '•••••• (inchangé)' : 'aucun'; } };
+    $('obssave').onclick = async () => {
+      const b = {host: $('obs_host').value, port: Number($('obs_port').value) || 4455};
+      if ($('obs_pw').value) b.password = $('obs_pw').value;
+      try { const j = await api('/api/obs', b); S = j; OBS_LISTS = j.obs_lists;
+        $('obsform').style.display = 'none'; obsLoad($('f_action').value); }
+      catch (e) { OBS_LISTS = null; $('obsstat').textContent = '⚠︎ ' + e.message; }
+    };
+    ['obs_host','obs_port','obs_pw'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('obssave').onclick(); }));
+  }
+  fill(); showTabs();
+  $('editor').querySelectorAll('input,textarea,select').forEach(i => { if (!i.id.startsWith('obs_')) i.addEventListener('input', () => dirty = true); });
+  $('f_file').onchange = e => { const f = e.target.files[0]; if (!f) return; const d = draft[tab];
+    const r = new FileReader(); r.onload = () => { d.icon_data = r.result; delete d.icon; dirty = true; }; r.readAsDataURL(f); };
+  $('f_noimg').onclick = () => { const d = draft[tab]; delete d.icon; delete d.icon_data; $('f_file').value = ''; dirty = true; };
+  // Vide = rien du tout, couleur de fond comprise (une simple couleur suffit pour garder la touche).
+  const empty = d => !d.label && !d.emoji && !d.icon && !d.icon_data && !d.action && (d.bg || '#000000').toLowerCase() === '#000000';
+  async function save() {
+    read();
+    const main = {...draft[0]}, alt = {...draft[1]};
+    if (empty(main)) { delete main.bg; delete main.fg; }
+    const body = {hw, ...main};
+    if (toggle && !side) { body.alt = alt; if ($('f_sync').value) body.sync = $('f_sync').value; }
+    S = await api('/api/key', body); dirty = false;
+    const nk = S.keys[hw] || {};   // images importées : on garde désormais leur nom enregistré
+    draft[0] = pick(nk); if (nk.alt) draft[1] = pick(nk.alt);
+    paint(); $('pv').src = 'data:image/png;base64,' + S.previews[hw]; showTabs();
+  }
+  $('save').onclick = save;
+  if (!side) $('f_open').onclick = () => goPage(S.keys[hw].value);
+  $('clear').onclick = async () => {
+    if ((S.keys[hw] || {}).action === 'folder' && !confirm('Supprimer ce dossier et tout son contenu ?')) return; S = await api('/api/key', {hw}); dirty = false; paint(); select(hw, true); };
+  paint();
+}
+
+$('idle').innerHTML = IDLE.map(m => `<option value="${m}">${m ? 'après ' + m + ' min' : 'jamais'}</option>`).join('');
+$('idle').onchange = async e => { S = await api('/api/idle', {minutes: Number(e.target.value)}); paint(); };
+$('trans').onchange = async e => { S = await api('/api/transition', {mode: e.target.value, preview: true}); paint(); };
+$('tms').oninput = () => { $('tmsn').value = $('tms').value; };
+const setMs = async v => {
+  v = Math.round(Number(v)); if (!Number.isFinite(v)) return paint();
+  v = Math.max(50, Math.min(3000, v)); $('tms').value = $('tmsn').value = v;
+  clearTimeout(setMs.t);   // plusieurs clics rapides sur les flèches : un seul essai à la fin
+  setMs.t = setTimeout(async () => { S = await api('/api/transition', {ms: v, preview: true}); paint(); }, 450);
+};
+$('tms').onchange = e => setMs(e.target.value);
+$('tmsn').onchange = e => setMs(e.target.value);   // Entrée ou sortie du champ ; flèches = ±10 ms
+$('tmsn').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('tplay').onclick = async () => { S = await api('/api/transition', {preview: true}); paint(); };
+$('bright').onchange = e => api('/api/brightness', {value: Number(e.target.value)});
+$('page').onchange = async e => { S = await api('/api/page', {op:'select', name:e.target.value}); paint(); if (sel) select(sel, true); };
+// Clic dans le vide (hors touches, éditeur et commandes) : plus aucune touche sélectionnée.
+document.addEventListener('click', e => {
+  if (sel === null || e.target.closest('.key, #editor, header, #crumbs, #toasts, button, input, select, textarea, a, label')) return;
+  if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
+  sel = null; dirty = false;
+  $('editor').innerHTML = '<p class="empty">Sélectionne une touche</p>'; paint();
+});
+$('renPage').onclick = async () => {
+  const cur = S.path[0][0], n = prompt('Nouveau nom de la page :', cur);
+  if (!n || !n.trim() || n.trim() === cur) return;
+  if (S.pages.includes(n.trim())) return toast('Une page porte déjà ce nom.', true);
+  S = await api('/api/page', {op:'rename', name:cur, new:n.trim()}); paint(); if (sel) select(sel, true); };
+$('addPage').onclick = async () => { const n = prompt('Nom de la nouvelle page :'); if (n) { S = await api('/api/page', {op:'add', name:n}); paint(); if (sel) select(sel, true); } };
+$('delPage').onclick = async () => { if (S.pages.length > 1 && confirm(`Supprimer la page « ${S.page} » ?`)) { S = await api('/api/page', {op:'delete', name:S.page}); paint(); if (sel) select(sel, true); } };
+
+(async function loop() {
+  try { const fresh = await api('/api/state'); const first = !S; S = fresh; if (first) build(); paint(); }
+  catch (e) { offline(e instanceof TypeError ? "L'app Stream Dock ne répond pas" : e.message); }
+  setTimeout(loop, 400);
+})();
+</script>
+</body>
+</html>
