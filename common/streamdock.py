@@ -18,6 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 import widgets
 import obs
+import sound
+import twitch
 import plat
 from plat import accessibility_ok, find_app, file_icon, display_name, system_idle
 
@@ -26,6 +28,7 @@ HERE = os.environ.get("RESOURCEPATH") or getattr(sys, "_MEIPASS", None) or os.pa
 DATA = os.environ.get("STREAMDOCK_DATA") or plat.DATA
 CONFIG = os.path.join(DATA, "config.json")
 ICONS = os.path.join(DATA, "icons")
+SOUNDS = os.path.join(DATA, "sounds")
 
 # Disposition physique : 3 lignes x 5 colonnes de touches + 3 petits écrans à droite.
 # Numéro matériel de la touche en (ligne, colonne) : relevé sur l'appareil.
@@ -66,8 +69,10 @@ def save_config():
     os.replace(tmp, CONFIG)
 
 os.makedirs(ICONS, exist_ok=True)
+os.makedirs(SOUNDS, exist_ok=True)
 os.environ["PATH"] = os.environ.get("PATH", "/usr/bin:/bin") + ":/opt/homebrew/bin:/usr/local/bin"
 cfg = load_config()
+tw = twitch.Twitch(cfg.setdefault("twitch", {}), save_config, lock, lambda e: on_redeem(e))
 cfg["side"] = widgets.normalize(cfg.get("side"))
 
 if not cfg.get("bg_black"):
@@ -544,6 +549,10 @@ def run_action(k):
         if v != old: dock.change_page(old, True if t == "folder" else None)
     elif t == "mic_mute": plat.audio_toggle(v, plat.INPUT)     # v : nom de l'appareil (vide = fifine)
     elif t == "out_mute": plat.audio_toggle(v, plat.OUTPUT)
+    elif t == "sound" and v: sound.toggle(sound_path(v))
+    elif t == "twitch_pause":
+        errs = tw.set_paused(not tw.conf.get("paused"))
+        if errs: raise twitch.TwitchError(errs[0])
     elif t == "obs_media" and v: obs.play_media(obs_settings(), v)
     elif t == "obs_scene" and v: obs.set_scene(obs_settings(), v)
     elif t == "obs_toggle" and v: obs.toggle_source(obs_settings(), v)
@@ -560,7 +569,7 @@ def obs_settings():
     o = cfg.get("obs") or {}
     return {"host": o.get("host") or "127.0.0.1", "port": int(o.get("port") or 4455), "password": o.get("password") or ""}
 
-SYNCS = ("music", "mute", "mic", "spk")
+SYNCS = ("music", "mute", "mic", "spk", "twitch")
 
 def real_state(k, fresh=True):
     """État réel suivi par une touche à bascule (True = état 2). fresh : relire maintenant."""
@@ -571,10 +580,99 @@ def real_state(k, fresh=True):
     if s == "mute":
         if fresh: st.muted = plat.is_muted(); st.forced = time.time()
         return st.muted
+    if s == "twitch": return bool(tw.conf.get("paused"))
     if s in ("mic", "spk"):   # CoreAudio : lecture instantanée
         try: return plat.audio_is_muted(key_action(k).get("value") or "", plat.INPUT if s == "mic" else plat.OUTPUT)
         except Exception: return None
     return None
+
+# ---------------------------------------------------------------- Twitch : points de chaîne
+TWITCH_ACTIONS = ("sound", "obs_media", "obs_scene", "obs_toggle", "hotkey", "text", "open")
+
+def on_redeem(event):
+    """Un spectateur a échangé une récompense : lance l'action associée (s'il y en a une)."""
+    rid = (event.get("reward") or {}).get("id")
+    rule = next((r for r in tw.conf.get("rules", []) if r.get("reward_id") == rid), None)
+    if not rule: return                       # récompense sans action dans l'app : rien à faire
+    if tw.conf.get("paused"):
+        tw.log(event, "ignoré (pause)" + (" — points rendus" if tw.finish(event, False) else "")); return
+    try:
+        run_action({"action": rule.get("action"), "value": rule.get("value", "")})
+        tw.log(event, "✓ " + rule.get("value", "") if rule.get("value") else "✓")
+        tw.finish(event, True)
+    except Exception as e:
+        tw.log(event, f"⚠︎ {e}" + (" — points rendus" if tw.finish(event, False) else ""))
+
+def twitch_rules(rules):
+    out = []
+    for r in (rules if isinstance(rules, list) else [])[:50]:
+        if not isinstance(r, dict) or not r.get("reward_id") or r.get("action") not in TWITCH_ACTIONS: continue
+        out.append({"reward_id": str(r["reward_id"])[:64], "reward_title": str(r.get("reward_title", ""))[:60],
+                    "action": r["action"], "value": str(r.get("value", ""))[:500]})
+    return out
+
+def twitch_op(body):
+    """Requêtes de l'éditeur Twitch. Renvoie un dict à ajouter à l'état, ou lève TwitchError."""
+    op = body.get("op")
+    if op == "client_id":
+        cid = "".join(c for c in str(body.get("client_id", "")) if c.isalnum())[:64]
+        if cid != tw.conf.get("client_id", ""):
+            tw.logout()
+            with lock:
+                if cid: tw.conf["client_id"] = cid
+                else: tw.conf.pop("client_id", None)
+                save_config()
+    elif op == "login": tw.start_login()
+    elif op == "cancel": tw.cancel_login()
+    elif op == "open":
+        uri = (tw.device or {}).get("uri", "")
+        if uri.startswith(("https://www.twitch.tv/", "https://id.twitch.tv/")): plat.open_target(uri)
+    elif op == "logout": tw.logout()
+    elif op == "rules":
+        with lock:
+            tw.conf["rules"] = twitch_rules(body.get("rules")); save_config()
+    elif op == "create":
+        title = str(body.get("title", "")).strip()[:45]
+        try: cost = max(1, int(body.get("cost") or 0))
+        except (TypeError, ValueError): raise twitch.TwitchError("Coût invalide")
+        if not title: raise twitch.TwitchError("Donne un nom à la récompense")
+        return {"created": tw.create_reward(title, cost), "twitch_rewards": tw.rewards(force=True)}
+    elif op == "delete_reward":
+        tw.delete_reward(str(body.get("id", "")))
+        with lock:
+            tw.conf["rules"] = [r for r in tw.conf.get("rules", []) if r.get("reward_id") != body.get("id")]; save_config()
+    elif op == "pause":
+        errs = tw.set_paused(bool(body.get("paused")))
+        if errs: raise twitch.TwitchError(errs[0])
+    elif op == "test":
+        r = next((r for r in tw.conf.get("rules", []) if r.get("reward_id") == body.get("reward_id")), None)
+        if r: run_action({"action": r["action"], "value": r.get("value", "")})
+    if op in ("rewards", "create", "delete_reward", "pause") or (op == "rules" and body.get("with_rewards")):
+        return {"twitch_rewards": tw.rewards(force=op != "rules")} if tw.logged_in else {}
+    return {}
+
+def sound_path(v):
+    """Son importé (nom de fichier dans le dossier sounds) ou chemin complet tapé à la main."""
+    v = os.path.expanduser(v.strip())
+    return v if os.path.isabs(v) else os.path.join(SOUNDS, os.path.basename(v))
+
+def sound_list():
+    try: return sorted((f for f in os.listdir(SOUNDS) if f.lower().endswith(sound.EXTS)), key=str.lower)
+    except OSError: return []
+
+def save_sound(name, data):
+    base, ext = os.path.splitext(os.path.basename(name or ""))
+    if ext.lower() not in sound.EXTS: raise ValueError("Format non pris en charge (mp3, wav, m4a, ogg, flac…)")
+    base = "".join(c for c in base if c.isalnum() or c in " -_.()'").strip(" .")[:60] or "son"
+    raw = base64.b64decode(data.split(",", 1)[-1])
+    if len(raw) > 25 * 1024 * 1024: raise ValueError("Fichier trop gros (25 Mo maximum)")
+    name, i = base + ext.lower(), 2
+    while os.path.exists(os.path.join(SOUNDS, name)):
+        with open(os.path.join(SOUNDS, name), "rb") as f:
+            if f.read() == raw: return name   # même fichier déjà importé
+        name, i = f"{base} ({i}){ext.lower()}", i + 1
+    with open(os.path.join(SOUNDS, name), "wb") as f: f.write(raw)
+    return name
 
 def on_press(hw):
     k = key_cfg(hw)
@@ -620,7 +718,7 @@ def state():
                           for hw, k in page["keys"].items() if k.get("alt")},
                 "side_layout": cfg["side"],
                 "widget_types": {k: v for k, v in widgets.TYPES.items()},
-                "widget_bg": "#%02x%02x%02x" % widgets.BG,
+                "widget_bg": "#%02x%02x%02x" % widgets.BG, "sounds": sound_list(), "twitch": tw.status(),
                 "pressed": {str(k): t for k, t in dock.pressed_at.items() if time.time() - t < 1.5}}
 
 def key_fields(body):
@@ -737,11 +835,20 @@ class H(BaseHTTPRequestHandler):
         if p in ("/api/obs", "/api/obs_list"):
             try: return self._json({**state(), "obs_lists": obs.lists(obs_settings())})
             except obs.OBSError as e: return self._json({"error": str(e)}, 400)
+        if p == "/api/twitch":
+            try: extra = twitch_op(body)
+            except (twitch.TwitchError, obs.OBSError, sound.SoundError) as e: return self._json({"error": str(e)}, 400)
+            return self._json({**state(), **extra})
+        if p == "/api/sound":
+            try: name = save_sound(body.get("name"), body.get("data") or "")
+            except (ValueError, OSError) as e: return self._json({"error": str(e)}, 400)
+            return self._json({**state(), "sound": name})
         if p == "/api/test":
             k = key_cfg(int(body["hw"])) or {}
-            if str(key_action(k).get("action", "")).startswith("obs_"):
+            act = str(key_action(k).get("action", ""))
+            if act.startswith("obs_") or act in ("sound", "twitch_pause"):
                 try: run_action(key_action(k))
-                except obs.OBSError as e: return self._json({"error": str(e)}, 400)
+                except (obs.OBSError, sound.SoundError, twitch.TwitchError) as e: return self._json({"error": str(e)}, 400)
                 with lock:
                     if k.get("alt"): k["on"] = not k.get("on")
                     save_config()
@@ -977,6 +1084,7 @@ def start(serve=True):
     global dock
     widgets.stats.start()
     dock = Dock(); dock.start()
+    tw.restart()
     if serve or lan_enabled(): start_server()
     return APP_URL
 

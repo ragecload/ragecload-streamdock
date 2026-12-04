@@ -41,6 +41,9 @@
   input[type=text], select, textarea { width:100%; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; -webkit-user-select:text; user-select:text; }
   textarea { resize:vertical; min-height:54px; font-family:ui-monospace, Menlo, monospace; font-size:12px; }
   .row { display:flex; gap:8px; align-items:center; }
+  aside .row { flex-wrap:wrap; }
+  aside button { white-space:nowrap; }
+  aside a { color:var(--accent); }
   input[type=color] { width:40px; height:28px; border:none; padding:0; background:none; }
   button { font:inherit; padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; }
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -93,6 +96,8 @@
         style="width:64px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text">
       <span style="color:var(--muted)">ms</span>
       <button id="tplay" title="Essayer la transition sur le Stream Dock">▶︎</button></span>
+    <button id="twBtn" title="Points de chaîne Twitch : lancer un son, un média OBS… quand un spectateur échange une récompense"
+      style="display:inline-flex;align-items:center;gap:6px"><span id="twdot" class="dot"></span>Twitch</button>
 
   </header>
   <nav id="crumbs" class="crumbs"></nav>
@@ -126,6 +131,8 @@ function saved(p, b) {
     case '/api/back': return b.reset ? 'Touche Retour remise par défaut' : 'Touche Retour enregistrée';
     case '/api/side': return 'Colonne de droite enregistrée';
     case '/api/obs': return 'Connexion OBS enregistrée';
+    case '/api/twitch': return {rules: 'Règles Twitch enregistrées', create: 'Récompense créée sur Twitch', client_id: 'Client ID enregistré',
+      logout: 'Déconnecté de Twitch', pause: b.paused ? 'Récompenses Twitch en pause' : 'Récompenses Twitch réactivées'}[b.op];
     case '/api/drop': return 'Ajouté sur le Stream Dock';
     case '/api/swap': return 'Déplacement enregistré';
     case '/api/brightness': return 'Luminosité enregistrée';
@@ -158,6 +165,8 @@ const ACTIONS = {
   mic_mute: ['Couper / rétablir le micro (fifine SC3)', 'Appareil audio : laisse vide pour la fifine SC3, ou tape une partie de son nom (ex. « MacBook »).'],
   out_mute: ['Couper / rétablir le son de la fifine SC3', 'Appareil audio : laisse vide pour la fifine SC3, ou tape une partie de son nom.'],
   screen_off: ['Éteindre l\'écran du Stream Dock', ''],
+  sound: ['Jouer un son (sur cet ordinateur)', 'Son importé (liste) ou chemin complet d\'un fichier audio. Un nouvel appui pendant la lecture arrête le son. Il ne passe dans le stream que si OBS capture le son du bureau.'],
+  twitch_pause: ['Twitch : pause / reprise des récompenses', ''],
   obs_media: ['OBS : lancer un média (son, vidéo)', 'Nom de la source média dans OBS (ex. « Applaudissements »). Elle est affichée dans la scène en cours puis relancée depuis le début.'],
   obs_scene: ['OBS : changer de scène', 'Nom de la scène OBS.'],
   obs_toggle: ['OBS : afficher / masquer une source', 'Nom de la source dans la scène en cours (image, texte, caméra, média…).'],
@@ -211,6 +220,9 @@ function paint() {
   $('dot').className = 'dot' + (S.connected ? ' on' : '');
   $('conn').textContent = S.connected ? 'Appareil USB branché' : 'Appareil USB non détecté — branche le Stream Dock';
   $('wdot').className = 'dot' + (S.web_enabled ? ' on' : '');
+  $('twdot').className = 'dot' + (S.twitch.connected ? ' on' : '');
+  $('twdot').style.display = S.twitch.login ? '' : 'none';
+  if (twOpen) twPaint();
   $('web').textContent = S.web_enabled ? 'Accès navigateur : autorisé' : 'Accès navigateur : bloqué (app seulement)';
   if (document.activeElement !== $('bright')) $('bright').value = S.brightness;
   $('idle').value = S.idle_minutes;
@@ -363,7 +375,7 @@ function backEditor(hw) {
 
 function select(hw, force) {
   if (dirty && !force && !confirm('Abandonner les modifications non enregistrées ?')) return;
-  sel = hw; dirty = false;
+  sel = hw; dirty = false; twOpen = false;
   if (S.back === hw) return backEditor(hw);
   const k = S.keys[hw] || {}, side = S.side.includes(Number(hw));
   if (side && segAt(S.side.indexOf(Number(hw))).type !== 'static') {
@@ -386,7 +398,8 @@ function select(hw, force) {
         <option value="music">État 2 quand la musique joue (Spotify / Musique)</option>
         <option value="mute">État 2 quand le son est coupé</option>
         <option value="mic">État 2 quand le micro est coupé (fifine…)</option>
-        <option value="spk">État 2 quand le son de l'appareil est coupé (fifine…)</option></select>
+        <option value="spk">État 2 quand le son de l'appareil est coupé (fifine…)</option>
+        <option value="twitch">État 2 quand les récompenses Twitch sont en pause</option></select>
     </div>`}
     <label>Texte</label><textarea id="f_label" rows="2" placeholder="Libellé (optionnel)"></textarea>
     <label>Image</label>
@@ -396,6 +409,8 @@ function select(hw, force) {
     <div class="row"><input type="color" id="f_bg"><input type="color" id="f_fg"></div>
     ${side ? '' : `<label>Action</label><select id="f_action">${opts}</select>
     <div id="valwrap"><label>Paramètre</label><input type="text" id="f_value" list="obslist" autocomplete="off"><datalist id="obslist"></datalist><div class="help" id="f_help"></div></div>
+    <div id="soundwrap" style="display:none" class="row"><button id="f_soundbtn" style="margin-top:8px">🎵 Importer un son…</button>
+      <input type="file" id="f_sound" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aiff,.opus" style="display:none"></div>
     <div id="obswrap" style="display:none">
       <div class="row" style="margin-top:8px"><span id="obsstat" class="help" style="flex:1;margin:0"></span>
         <button id="obsrefresh" title="Recharger les scènes et sources depuis OBS">↻</button><button id="obscfg">Connexion OBS…</button></div>
@@ -423,7 +438,9 @@ function select(hw, force) {
     $('valwrap').style.display = help ? '' : 'none'; $('f_help').textContent = help;
     const act = $('f_action').value === 'same' ? ((draft[0] || {}).action || '') : $('f_action').value;
     $('obswrap').style.display = act.startsWith('obs_') ? '' : 'none';
-    if (act.startsWith('obs_')) obsLoad(act); else $('obslist').innerHTML = '';
+    $('soundwrap').style.display = $('f_action').value === 'sound' ? '' : 'none';
+    if (act.startsWith('obs_')) obsLoad(act);
+    else $('obslist').innerHTML = act === 'sound' ? (S.sounds || []).map(n => `<option value="${esc(n)}">`).join('') : '';
     const isF = $('f_action').value === 'folder', saved = (S.keys[hw] || {}).action === 'folder';
     $('folderwrap').style.display = isF ? '' : 'none'; $('f_open').style.display = saved ? '' : 'none';
     $('f_toggle').parentElement.style.display = isF ? 'none' : '';
@@ -454,7 +471,7 @@ function select(hw, force) {
     $('f_toggle').onchange = e => { read(); toggle = e.target.checked; if (!toggle) tab = 0; fill(); showTabs(); dirty = true; };
     [0,1].forEach(i => $('tab'+i).onclick = () => { read(); tab = i; fill(); showTabs(); });
     $('f_action').onchange = () => { upd();   // suivi conseillé selon l'action de l'état 1
-      const auto = {play_pause:'music', mute:'mute', mic_mute:'mic', out_mute:'spk'}[$('f_action').value];
+      const auto = {play_pause:'music', mute:'mute', mic_mute:'mic', out_mute:'spk', twitch_pause:'twitch'}[$('f_action').value];
       if (tab === 0 && auto) $('f_sync').value = auto; };
     $('test').onclick = async () => { await save(); S = await api('/api/test', {hw}); };
   }
@@ -473,6 +490,16 @@ function select(hw, force) {
     } catch (e) { OBS_LISTS = null; $('obslist').innerHTML = ''; $('obsstat').textContent = '⚠︎ ' + e.message; }
   }
   if (!side) {
+    $('f_soundbtn').onclick = () => $('f_sound').click();
+    $('f_sound').onchange = e => { const f = e.target.files[0]; if (!f) return;
+      if (f.size > 25 * 1024 * 1024) { toast('Fichier trop gros (25 Mo maximum)', true); return; }
+      const r = new FileReader();
+      r.onload = async () => {
+        try { const j = await api('/api/sound', {name: f.name, data: r.result}); S = j;
+          $('f_value').value = j.sound; dirty = true; upd(); toast('Son importé : ' + j.sound); }
+        catch (_) {}   // erreur déjà affichée par api()
+        $('f_sound').value = ''; };
+      r.readAsDataURL(f); };
     $('obsrefresh').onclick = () => obsLoad($('f_action').value, true);
     $('obscfg').onclick = () => { const f = $('obsform'), open = f.style.display === 'none';
       f.style.display = open ? '' : 'none';
@@ -511,6 +538,160 @@ function select(hw, force) {
     if ((S.keys[hw] || {}).action === 'folder' && !confirm('Supprimer ce dossier et tout son contenu ?')) return; S = await api('/api/key', {hw}); dirty = false; paint(); select(hw, true); };
   paint();
 }
+
+// ---------------------------------------------------------------- Twitch : points de chaîne
+const TW_ACTIONS = ['sound','obs_media','obs_scene','obs_toggle','hotkey','text','open'];
+let twOpen = false, twMode = '', twCidEdit = false, TW_REWARDS = null, twRewardsErr = '', twRules = [];
+function twitchPanel() {
+  if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
+  sel = null; dirty = false; twOpen = true; twCidEdit = false; TW_REWARDS = null; twRewardsErr = '';
+  twRender(); paint();
+  if (!OBS_LISTS) fetch('/api/obs_list', {method:'POST', headers:{'X-Token': TOKEN, 'Content-Type':'application/json'}, body:'{}'})
+    .then(r => r.ok ? r.json() : null).then(j => { if (j && j.obs_lists) { OBS_LISTS = j.obs_lists; twLists(); } }).catch(() => {});
+}
+function twClose() { twOpen = false; }
+async function twLoadRewards() {
+  try { const j = await api('/api/twitch', {op:'rewards'}); S = j; TW_REWARDS = j.twitch_rewards || []; twRewardsErr = ''; }
+  catch (e) { TW_REWARDS = []; twRewardsErr = e.message; }
+  if (twOpen) twRulesRender();
+}
+function twLists() {
+  const L = OBS_LISTS || {}, lists = {sound: S.sounds, obs_media: L.media, obs_scene: L.scenes, obs_toggle: L.sources};
+  const h = Object.entries(lists).map(([a, n]) => `<datalist id="twdl_${a}">${(n || []).map(x => `<option value="${esc(x)}">`).join('')}</datalist>`).join('');
+  if ($('tw_dl')) $('tw_dl').innerHTML = h;
+}
+function twRender() {
+  const T = S.twitch; twMode = `${!!T.client_id}|${!!T.login}|${twCidEdit}`;
+  let h = `<div class="ehead"><h1>🎁 Twitch — points de chaîne</h1></div>
+    <div class="help" id="tw_status" style="font-size:12px"></div>`;
+  if (!T.client_id || twCidEdit) {
+    h += `<label>Client ID Twitch</label>
+      <div class="row"><input type="text" id="tw_cid" placeholder="ex. 7x9k2…" autocomplete="off" spellcheck="false"><button id="tw_cidsave" class="primary">OK</button></div>
+      <div class="help">À faire une seule fois : sur <b>dev.twitch.tv/console/apps</b>, « Register Your Application » :
+        nom au choix, OAuth Redirect URL <b>http://localhost</b>, catégorie « Application Integration »,
+        type de client <b>« Public »</b>. Copie ensuite le « Client ID » ici.</div>
+      ${T.client_id ? '<button id="tw_cidcancel" style="margin-top:8px">Annuler</button>' : ''}`;
+  } else if (!T.login) {
+    h += `<div id="tw_login"></div>
+      <div class="help" style="margin-top:14px">Il faut une chaîne Affiliée ou Partenaire (points de chaîne).
+        L'app doit tourner pendant le stream pour recevoir les échanges.</div>
+      <div class="help"><a href="#" id="tw_cidchange">Changer le Client ID</a></div>`;
+  } else {
+    h += `<label class="check" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--text)">
+        <input type="checkbox" id="tw_pause"> Pause (aucune action ; les récompenses ★ sont mises en pause sur Twitch)</label>
+      <label>Récompense → action</label><div id="tw_rules"></div>
+      <div class="actions" style="margin-top:10px"><button id="tw_add">＋ Ajouter</button><button id="tw_save" class="primary">Enregistrer</button></div>
+      <div class="help">★ Récompense créée depuis l'app : l'échange est validé si l'action réussit, et les points sont rendus
+        au spectateur si elle échoue (OBS fermé…). Les récompenses créées sur Twitch déclenchent aussi l'action, mais restent
+        dans la file des demandes de Twitch.</div>
+      <hr><label>Nouvelle récompense (★)</label>
+      <div class="row"><input type="text" id="tw_ntitle" placeholder="Nom (ex. Applaudissements)" maxlength="45" style="flex:1;min-width:0">
+        <input type="number" id="tw_ncost" min="1" value="100" title="Coût en points" style="width:64px;flex:none;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)"></div>
+      <button id="tw_create" style="margin-top:8px">Créer sur Twitch</button>
+      <hr><label>Derniers échanges</label><div id="tw_events" class="help"></div>
+      <hr><button id="tw_logout">Se déconnecter de Twitch</button>`;
+  }
+  $('editor').innerHTML = h + '<div id="tw_dl"></div>';
+  twLists();
+  const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+  if ($('tw_cid')) {
+    $('tw_cid').value = T.builtin_client ? '' : T.client_id;
+    const saveCid = async () => { try { S = await api('/api/twitch', {op:'client_id', client_id: $('tw_cid').value.trim()}); twCidEdit = false; twRender(); } catch (_) {} };
+    on('tw_cidsave', saveCid); $('tw_cid').onkeydown = e => { if (e.key === 'Enter') saveCid(); };
+    on('tw_cidcancel', () => { twCidEdit = false; twRender(); });
+  }
+  on('tw_cidchange', e => { e.preventDefault(); twCidEdit = true; twRender(); });
+  if ($('tw_rules')) {
+    twRules = JSON.parse(JSON.stringify(T.rules || []));
+    twRulesRender();
+    if (!TW_REWARDS) twLoadRewards();
+    on('tw_add', () => { twRules.push({reward_id: '', action: 'sound', value: ''}); dirty = true; twRulesRender(); });
+    on('tw_save', twSave);
+    $('tw_pause').checked = T.paused;
+    $('tw_pause').onchange = async e => { try { S = await api('/api/twitch', {op:'pause', paused: e.target.checked}); TW_REWARDS = S.twitch_rewards || TW_REWARDS; } catch (_) {} twRulesRender(); };
+    on('tw_create', async () => {
+      const title = $('tw_ntitle').value.trim(), cost = Number($('tw_ncost').value);
+      if (!title) return toast('Donne un nom à la récompense', true);
+      try { const j = await api('/api/twitch', {op:'create', title, cost}); S = j; TW_REWARDS = j.twitch_rewards;
+        twRules.push({reward_id: j.created, reward_title: title, action: 'sound', value: ''}); dirty = true;
+        $('tw_ntitle').value = ''; twRulesRender(); } catch (_) {}
+    });
+    on('tw_logout', async () => { if (!confirm('Se déconnecter de Twitch ? Les règles sont conservées.')) return;
+      try { S = await api('/api/twitch', {op:'logout'}); dirty = false; TW_REWARDS = null; twRender(); } catch (_) {} });
+  }
+  twPaint();
+}
+function twRulesRender() {
+  const box = $('tw_rules'); if (!box) return;
+  const rw = TW_REWARDS || [];
+  if (twRewardsErr) box.innerHTML = `<div class="help" style="color:#ff453a">⚠︎ ${esc(twRewardsErr)}</div>`; else box.innerHTML = '';
+  if (!twRules.length) box.innerHTML += `<div class="help">Aucune règle. « ＋ Ajouter » pour relier une récompense à une action.</div>`;
+  twRules.forEach((r, i) => {
+    const cur = rw.find(x => x.id === r.reward_id);
+    const ropts = (r.reward_id ? '' : '<option value="">— Choisis une récompense —</option>') +
+      (r.reward_id && !cur ? `<option value="${esc(r.reward_id)}">${esc(r.reward_title || '?')}${TW_REWARDS ? ' (introuvable sur Twitch)' : ''}</option>` : '') +
+      rw.map(x => `<option value="${esc(x.id)}">${x.manageable ? '★ ' : ''}${esc(x.title)} · ${x.cost} pts${x.paused ? ' (en pause)' : ''}</option>`).join('');
+    const d = document.createElement('div'); d.className = 'seg';
+    d.innerHTML = `<label>Récompense</label><select class="tw_rw">${ropts}</select>
+      <label>Action</label><select class="tw_act">${TW_ACTIONS.map(a => `<option value="${a}">${esc(ACTIONS[a][0])}</option>`).join('')}</select>
+      <label>Paramètre</label><input type="text" class="tw_val" autocomplete="off" list="twdl_${r.action}">
+      <div class="help tw_help"></div>
+      <div class="row" style="margin-top:8px"><button class="tw_test">Tester</button>
+        <button class="tw_del" style="margin-left:auto" title="Retire la règle (la récompense reste sur Twitch)">Retirer</button></div>
+      ${cur && cur.manageable ? '<div class="help" style="margin-top:8px"><a href="#" class="tw_delrw">Supprimer la récompense de ma chaîne Twitch</a></div>' : ''}`;
+    const q = c => d.querySelector(c);
+    q('.tw_rw').value = r.reward_id || ''; q('.tw_act').value = r.action; q('.tw_val').value = r.value || '';
+    q('.tw_help').textContent = (ACTIONS[r.action] || ['', ''])[1];
+    q('.tw_rw').onchange = e => { r.reward_id = e.target.value; const x = rw.find(x => x.id === r.reward_id); r.reward_title = x ? x.title : ''; dirty = true; twRulesRender(); };
+    q('.tw_act').onchange = e => { r.action = e.target.value; dirty = true; twRulesRender(); };
+    q('.tw_val').oninput = e => { r.value = e.target.value; dirty = true; };
+    q('.tw_del').onclick = () => { twRules.splice(i, 1); dirty = true; twRulesRender(); };
+    q('.tw_test').onclick = async () => { if (!r.reward_id) return toast('Choisis d\'abord une récompense', true);
+      if (dirty && !(await twSave())) return;
+      try { S = await api('/api/twitch', {op:'test', reward_id: r.reward_id}); toast('Action lancée'); } catch (_) {} };
+    if (q('.tw_delrw')) q('.tw_delrw').onclick = async e => { e.preventDefault();
+      if (!confirm(`Supprimer la récompense « ${cur.title} » de ta chaîne Twitch ?`)) return;
+      try { const j = await api('/api/twitch', {op:'delete_reward', id: cur.id}); S = j; TW_REWARDS = j.twitch_rewards;
+        twRules.splice(i, 1); twRulesRender(); toast('Récompense supprimée de Twitch'); } catch (_) {} };
+    box.appendChild(d);
+  });
+}
+async function twSave() {
+  if (twRules.some(r => !r.reward_id)) { toast('Chaque règle doit avoir une récompense', true); return false; }
+  try { S = await api('/api/twitch', {op:'rules', rules: twRules}); dirty = false; return true; } catch (_) { return false; }
+}
+function twPaint() {
+  const T = S.twitch;
+  if (`${!!T.client_id}|${!!T.login}|${twCidEdit}` !== twMode && !dirty) return twRender();
+  const st = !T.client_id ? 'Pas encore configuré.' : !T.login ? 'Pas connecté à Twitch.'
+    : T.connected ? `🟢 Connecté à twitch.tv/${esc(T.login)} : en écoute des échanges${T.paused ? ' (en pause)' : ''}.`
+    : `🟠 ${T.error ? esc(T.error) : 'Connexion à Twitch…'}`;
+  if ($('tw_status').dataset.v !== st) { $('tw_status').innerHTML = $('tw_status').dataset.v = st; }
+  if ($('tw_login')) {
+    const v = JSON.stringify([T.device && T.device.user_code, T.login_error]);
+    if ($('tw_login').dataset.v !== v) {
+      $('tw_login').dataset.v = v;
+      $('tw_login').innerHTML = T.device ? `
+        <label>Code à saisir sur Twitch</label>
+        <div style="font:600 26px ui-monospace,Menlo,monospace;letter-spacing:4px;margin:4px 0 10px;-webkit-user-select:text;user-select:text">${esc(T.device.user_code)}</div>
+        <div class="row"><button id="tw_open" class="primary">Ouvrir twitch.tv/activate</button><button id="tw_cancel">Annuler</button></div>
+        <div class="help">Connecte-toi avec le compte de ta chaîne et autorise l'app. Cette page se met à jour toute seule.
+          Depuis un autre appareil : <b>twitch.tv/activate</b>.</div>`
+        : `${T.login_error ? `<div class="help" style="color:#ff453a">⚠︎ ${esc(T.login_error)}</div>` : ''}
+        <button id="tw_go" class="primary" style="margin-top:10px">Se connecter à Twitch</button>`;
+      const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+      on('tw_go', async () => { try { S = await api('/api/twitch', {op:'login'}); twPaint(); api('/api/twitch', {op:'open'}).catch(() => {}); } catch (_) {} });
+      on('tw_open', () => api('/api/twitch', {op:'open'}).catch(() => {}));
+      on('tw_cancel', async () => { S = await api('/api/twitch', {op:'cancel'}); twPaint(); });
+    }
+  }
+  if ($('tw_pause') && document.activeElement !== $('tw_pause')) $('tw_pause').checked = T.paused;
+  if ($('tw_events')) {
+    const v = T.events.map(e => `${new Date(e.t * 1000).toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'})} · <b>${esc(e.user)}</b> → ${esc(e.reward)} : ${esc(e.result)}`).join('<br>') || 'Aucun pour l\'instant.';
+    if ($('tw_events').dataset.v !== v) $('tw_events').innerHTML = $('tw_events').dataset.v = v;
+  }
+}
+$('twBtn').onclick = twitchPanel;
 
 $('idle').innerHTML = IDLE.map(m => `<option value="${m}">${m ? 'après ' + m + ' min' : 'jamais'}</option>`).join('');
 $('idle').onchange = async e => { S = await api('/api/idle', {minutes: Number(e.target.value)}); paint(); };

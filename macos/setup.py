@@ -10,7 +10,7 @@ setup(
     data_files=[os.path.join(COMMON, "ui.html"), os.path.join(COMMON, "login.html")],
     options={"py2app": {
         "iconfile": "AppIcon.icns",
-        "packages": ["PIL", "psutil"], "includes": ["streamdock", "widgets", "plat", "plat.macos", "plat.coreaudio", "hid", "Quartz"],
+        "packages": ["PIL", "psutil", "certifi"], "includes": ["streamdock", "widgets", "obs", "sound", "twitch", "ws", "plat", "plat.macos", "plat.coreaudio", "hid", "Quartz"],
         "excludes": ["plat.windows", "plat.linux", "pystray", "pynput"],
         "plist": {
             "CFBundleName": "Stream Dock",

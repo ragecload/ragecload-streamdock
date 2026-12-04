@@ -1,6 +1,7 @@
 hidapi
 pillow
 psutil
+certifi
 pystray
 python-xlib
 pyinstaller
