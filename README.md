@@ -25,13 +25,15 @@ App libre pour le **Mirabox Stream Dock 293S** (USB `5548:6670`, aussi vendu sou
 | | |
 |---|---|
 | ![Page d'accueil](docs/captures/1-accueil.png) | ![Touche d'une app](docs/captures/2-touche-app.png) |
-| **Page d'accueil** : apps, dossier, multimédia, micro, couleurs, widgets horloge et CPU | **Touche d'une app** glissée depuis le Finder |
+| **Page d'accueil** : apps, multimédia, son, widgets horloge, CPU et RAM | **Touche d'une app** (ici le Terminal) |
 | ![Touche à deux états](docs/captures/3-touche-deux-etats.png) | ![Widgets](docs/captures/4-widgets.png) |
-| **Touche à deux états** ▶︎ / ⏸ qui suit la musique | **Colonne de droite** : widget sur 2 zones, couleurs d'accent et de fond |
-| ![Dossier](docs/captures/5-dossier.png) | ![Deuxième page](docs/captures/6-page-2.png) |
-| **Dossier** ouvert, avec la touche Retour | **Deuxième page** |
-| ![Action OBS](docs/captures/8-action-obs.png) | |
-| **Action OBS** : sources proposées depuis OBS | |
+| **Touche à deux états** ▶︎ / ⏸ qui suit la musique | **Colonne de droite** : widget, hauteur, couleurs d'accent et de fond |
+| ![Action OBS](docs/captures/8-action-obs.png) | ![Bulle d'aide](docs/captures/12-aide.png) |
+| **Action OBS** : lancer une source média | **Bouton « ? »** : explication affichée à côté du champ |
+| ![Réglages](docs/captures/9-reglages.png) | ![Réglages, accès](docs/captures/11-reglages-acces.png) |
+| **⚙︎ Réglages** : veille, transition, démarrage | **⚙︎ Réglages → Accès** : navigateur, réseau local, port |
+| ![Twitch](docs/captures/10-twitch.png) | |
+| **Points de chaîne Twitch** : récompense → action | |
 
 <p align="center"><img src="docs/captures/7-code-acces-reseau.png" width="400" alt="Code d'accès réseau"><br>
 <b>Accès depuis le réseau local</b> : code demandé aux autres appareils</p>
