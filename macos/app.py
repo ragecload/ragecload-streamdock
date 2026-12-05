@@ -109,6 +109,12 @@ class Delegate(NSObject):
         t = NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(1.0, self, "tick:", None, True)
         NSRunLoop.currentRunLoop().addTimer_forMode_(t, NSRunLoopCommonModes)  # aussi menu ouvert
         autostart.refresh()
+        # Mac qui s'éteint / redémarre / se met en veille : écran du Stream Dock noir (sinon il reste allumé la nuit)
+        nc = NSWorkspace.sharedWorkspace().notificationCenter()
+        for name, sel in (("NSWorkspaceWillPowerOffNotification", "systemWillSleep:"),
+                          ("NSWorkspaceWillSleepNotification", "systemWillSleep:"),
+                          ("NSWorkspaceDidWakeNotification", "systemDidWake:")):
+            nc.addObserver_selector_name_object_(self, sel, name, None)
         if "--background" not in sys.argv: self.openWindow_(None)   # lancé à l'ouverture de session : pas de fenêtre
 
     def tick_(self, _):
@@ -181,6 +187,10 @@ class Delegate(NSObject):
         elif not (self.window and self.window.isVisible()) and not streamdock.lan_enabled():
             threading.Thread(target=streamdock.stop_server, daemon=True).start()
         self.tick_(None)
+
+    def systemWillSleep_(self, _): streamdock.dock.power_off()
+    def systemDidWake_(self, _): streamdock.dock.power_on()
+    def applicationWillTerminate_(self, _): streamdock.dock.power_off()
 
     def toggleAutostart_(self, _):
         err = autostart.set_enabled(not autostart.enabled())

@@ -312,9 +312,32 @@ class Dock(threading.Thread):
         self.dark_idle = False     # écran éteint par inactivité
         self.last_press = time.time()
         self.sync_pause = 0        # après un appui, on laisse la musique le temps de changer d'état
+        self.asleep = False        # ordinateur en veille / qui s'éteint : écran du Stream Dock noir
 
     @property
-    def dark(self): return self.dark_manual or self.dark_idle
+    def dark(self): return self.dark_manual or self.dark_idle or self.asleep
+
+    def power_off(self, timeout=2.0):
+        """Ordinateur qui s'éteint, se met en veille, ou app quittée : écran noir. Attend que ce soit fait."""
+        if self.asleep: return
+        if not self.dev: self.asleep = True; return
+        ev = threading.Event(); self.cmds.put(("off", ev)); ev.wait(timeout)
+
+    def power_on(self):
+        """Réveil de l'ordinateur : l'écran revient."""
+        self.cmds.put(("on",))
+
+    def _off(self):
+        self.asleep = True
+        try:
+            self._cmd(b"LIG", b"\x00\x00\x00"); self._cmd(b"CLE", b"\x00\x00\x00\xff"); self._cmd(b"STP")
+        except Exception:
+            pass
+
+    def _on(self):
+        self.asleep = False; self.dark_idle = False; self.last_press = time.time()
+        self.key_sent = {}
+        self._light(); self._push_all(clear=True)
 
     # -- bas niveau
     def _send(self, payload):
@@ -485,6 +508,8 @@ class Dock(threading.Thread):
                     elif c[0] == "preview": self._preview_transition()
                     elif c[0] == "key": self._push(c[1])
                     elif c[0] == "lig": self._light()
+                    elif c[0] == "off": self._off(); c[1].set()
+                    elif c[0] == "on": self._on()
                 if time.time() - last_idle >= 1:
                     last_idle = time.time()
                     self._check_idle(); self._sync_music()
@@ -499,6 +524,8 @@ class Dock(threading.Thread):
                 if r and bytes(r[:3]) == b"ACK" and len(r) > 9 and r[9]:
                     hw = r[9]
                     self.last_press = self.pressed_at[hw] = time.time()
+                    if self.asleep:  # réveil manqué : l'appui rallume tout
+                        self.dark_manual = False; self._on(); continue
                     if self.dark:  # écran éteint : l'appui le rallume seulement
                         self.dark_manual = self.dark_idle = False; self._light(); continue
                     threading.Thread(target=on_press, args=(hw,), daemon=True).start()
