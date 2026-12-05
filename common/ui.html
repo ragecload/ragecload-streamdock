@@ -536,7 +536,11 @@ function select(hw, force) {
 }
 
 // ---------------------------------------------------------------- Twitch : points de chaîne
-const TW_ACTIONS = ['sound','obs_media','obs_scene','obs_toggle','hotkey','text','open'];
+const TW_ACTIONS = ['key_press','sound','obs_media','obs_scene','obs_toggle','next_track','hotkey','text','open'];
+const twKeyName = ref => { const k = (S.key_refs || []).find(x => x[0] === ref);
+  return k ? (k[2] || (ACTIONS[k[3]] || [k[3]])[0]) + (S.key_refs.some(x => x[1] !== k[1]) ? ' (' + k[1] + ')' : '') : 'touche introuvable'; };
+const twWhat = r => r.action === 'key_press' ? 'Appuyer sur : ' + (r.value ? twKeyName(r.value) : '…')
+  : ACTIONS[r.action][0] + (r.value ? ' : ' + r.value : '');
 const TW_HOLDER = {sound: 'Son importé ou chemin du fichier', obs_media: 'Nom de la source média OBS', obs_scene: 'Nom de la scène OBS',
   obs_toggle: 'Nom de la source OBS', hotkey: 'ex. cmd+shift+4', text: 'Texte à taper', open: 'App, fichier ou lien'};
 const twUnfold = new Set();   // règles dépliées (objets de twRules)
@@ -561,7 +565,7 @@ function twLists() {
 }
 function twRender() {
   const T = S.twitch; twMode = `${!!T.client_id}|${!!T.login}|${twCidEdit}`;
-  let h = `<div class="ehead"><h1>Twitch — points de chaîne</h1></div>
+  let h = `<div class="ehead"><h1>Points de chaîne</h1></div>
     <div class="help" id="tw_status" style="font-size:12px"></div>`;
   if (!T.client_id || twCidEdit) {
     h += `<label>Client ID Twitch</label>
@@ -582,7 +586,7 @@ function twRender() {
       <div class="row"><input type="text" id="tw_ntitle" placeholder="Nom (ex. Applaudissements)" maxlength="45" style="flex:1;min-width:0">
         <input type="number" id="tw_ncost" min="1" value="100" title="Coût en points" style="width:64px;flex:none;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text)"></div>
       <button id="tw_create" style="margin-top:8px">Créer sur Twitch</button>
-      <hr><label>Mes récompenses (créées depuis l'app)</label><div id="tw_mine" class="help"></div>
+      <hr><label>Mes récompenses</label><div id="tw_mine" class="help"></div>
       <hr><button id="tw_logout">Se déconnecter de Twitch</button>`;
   }
   $('editor').innerHTML = h + '<div id="tw_dl"></div>';
@@ -641,15 +645,18 @@ function twRulesRender() {
       rw.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${x.cost} pts</option>`).join('');
     const open = twUnfold.has(r) || !r.reward_id;
     const name = cur ? cur.title : (r.reward_title || 'Nouvelle règle');
-    const what = ACTIONS[r.action][0] + (r.value ? ' : ' + r.value : '');
+    const what = twWhat(r);
     const d = document.createElement('div'); d.className = 'seg'; d.style.paddingTop = '8px';
     d.innerHTML = `<div class="row tw_head" style="flex-wrap:nowrap;cursor:pointer" title="${open ? 'Replier' : 'Déplier'}">
         <span style="width:10px;color:var(--muted)">${open ? '▾' : '▸'}</span>
         <span style="flex:1;min-width:0"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(name)}</div>
           <div class="help" style="margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(what)}</div></span></div>
       <div class="tw_body" style="display:${open ? '' : 'none'}"><label>Récompense</label><select class="tw_rw">${ropts}</select>
-      <label>Action</label><select class="tw_act">${TW_ACTIONS.map(a => `<option value="${a}">${esc(ACTIONS[a][0])}</option>`).join('')}</select>
-      <label>Paramètre</label><input type="text" class="tw_val" autocomplete="off" list="twdl_${r.action}" placeholder="${esc(TW_HOLDER[r.action] || '')}">
+      <label>Action</label><select class="tw_act">${TW_ACTIONS.map(a => `<option value="${a}">${esc(a === 'key_press' ? 'Appuyer sur une touche' : ACTIONS[a][0])}</option>`).join('')}</select>
+      ${r.action === 'key_press' ? `<label>Touche</label><select class="tw_key"><option value="">— Choisis une touche —</option>${
+        (r.value && !(S.key_refs || []).some(x => x[0] === r.value) ? `<option value="${esc(r.value)}">Touche introuvable</option>` : '') +
+        (S.key_refs || []).map(x => `<option value="${esc(x[0])}">${esc(twKeyName(x[0]))}</option>`).join('')}</select>` : ''}
+      ${TW_HOLDER[r.action] ? `<label>Paramètre</label><input type="text" class="tw_val" autocomplete="off" list="twdl_${r.action}" placeholder="${esc(TW_HOLDER[r.action])}">` : ''}
       <div class="row" style="margin-top:8px;gap:6px"><button class="tw_test" style="padding:6px 9px">Tester</button>
         ${cur && cur.manageable ? '<button class="tw_delrw" style="padding:6px 9px" title="Supprime la récompense de ta chaîne Twitch">Supprimer</button>' : ''}
         <button class="tw_del" style="margin-left:auto;padding:6px 9px" title="Retire la règle (la récompense reste sur Twitch)">Retirer</button></div>
@@ -657,11 +664,13 @@ function twRulesRender() {
         : cur ? '<div class="help" style="margin-top:8px">Créée sur Twitch : à modifier ou supprimer depuis <a href="#" class="tw_dash">le tableau de bord Twitch</a>.</div>' : ''}</div>`;
     const q = c => d.querySelector(c);
     q('.tw_head').onclick = () => { if (twUnfold.has(r)) twUnfold.delete(r); else twUnfold.add(r); twRulesRender(); };
-    q('.tw_rw').value = r.reward_id || ''; q('.tw_act').value = r.action; q('.tw_val').value = r.value || '';
+    q('.tw_rw').value = r.reward_id || ''; q('.tw_act').value = r.action; if (q('.tw_val')) q('.tw_val').value = r.value || '';
+    if (q('.tw_key')) { q('.tw_key').value = r.value || '';
+      q('.tw_key').onchange = e => { r.value = e.target.value; dirty = true; q('.tw_head .help').textContent = twWhat(r); }; }
     q('.tw_rw').onchange = e => { r.reward_id = e.target.value; const x = rw.find(x => x.id === r.reward_id); r.reward_title = x ? x.title : ''; dirty = true; twRulesRender(); };
-    q('.tw_act').onchange = e => { r.action = e.target.value; dirty = true; twRulesRender(); };
-    q('.tw_val').oninput = e => { r.value = e.target.value; dirty = true;
-      q('.tw_head .help').textContent = ACTIONS[r.action][0] + (r.value ? ' : ' + r.value : ''); };
+    q('.tw_act').onchange = e => { r.action = e.target.value; r.value = ''; dirty = true; twRulesRender(); };
+    if (q('.tw_val')) q('.tw_val').oninput = e => { r.value = e.target.value; dirty = true;
+      q('.tw_head .help').textContent = twWhat(r); };
     q('.tw_del').onclick = () => { twRules.splice(i, 1); dirty = true; twRulesRender(); };
     q('.tw_test').onclick = async () => { if (!r.reward_id) return toast('Choisis d\'abord une récompense', true);
       if (dirty && !(await twSave())) return;

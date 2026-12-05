@@ -271,6 +271,9 @@ def rename_page(old, new):
         for k in pg["keys"].values():
             for st in (k, k.get("alt") or {}):
                 if st.get("action") == "page" and st.get("value") == old: st["value"] = new
+    for r in (cfg.get("twitch") or {}).get("rules", []):   # récompenses qui appuient sur une touche de cette page
+        if r.get("action") == "key_press" and str(r.get("value", "")).rpartition(":")[0] == old:
+            r["value"] = f"{new}:{r['value'].rpartition(':')[2]}"
     if cfg["page"] == old: cfg["page"] = new
 
 def free_slots(name):
@@ -550,6 +553,7 @@ def run_action(k):
     elif t == "mic_mute": plat.audio_toggle(v, plat.INPUT)     # v : nom de l'appareil (vide = fifine)
     elif t == "out_mute": plat.audio_toggle(v, plat.OUTPUT)
     elif t == "sound" and v: sound.toggle(sound_path(v))
+    elif t == "key_press" and v: press_key_ref(v)
     elif t == "obs_media" and v: obs.play_media(obs_settings(), v)
     elif t == "obs_scene" and v: obs.set_scene(obs_settings(), v)
     elif t == "obs_toggle" and v: obs.toggle_source(obs_settings(), v)
@@ -583,7 +587,31 @@ def real_state(k, fresh=True):
     return None
 
 # ---------------------------------------------------------------- Twitch : points de chaîne
-TWITCH_ACTIONS = ("sound", "obs_media", "obs_scene", "obs_toggle", "hotkey", "text", "open")
+TWITCH_ACTIONS = ("key_press", "sound", "obs_media", "obs_scene", "obs_toggle", "next_track", "hotkey", "text", "open")
+NOT_PRESSABLE = ("folder", "back", "none", None, "")
+
+def key_refs():
+    """Touches de toutes les pages qu'une récompense peut « appuyer » : [réf « page:touche », page, libellé, action]."""
+    out = []
+    for name, pg in cfg["pages"].items():
+        where = " › ".join(t for _, t in folder_path(name))
+        for hw in GRID:
+            k = pg["keys"].get(str(hw))
+            if not k or (pg.get("parent") and hw == BACK) or k.get("action") in NOT_PRESSABLE: continue
+            out.append([f"{name}:{hw}", where, (k.get("label") or "").split("\n")[0].strip(), k.get("action")])
+    return out
+
+def press_key_ref(ref):
+    """Appuie sur une touche (de n'importe quelle page), comme sur le Stream Dock."""
+    page, _, hw = str(ref).rpartition(":")
+    with lock:
+        k = (cfg["pages"].get(page) or {}).get("keys", {}).get(hw)
+    if not k or k.get("action") in NOT_PRESSABLE: raise ValueError("Touche introuvable sur le Stream Dock (supprimée ?)")
+    run_action(key_action(k))
+    if k.get("alt"):   # touche à deux états : passe à l'autre, comme un vrai appui
+        with lock:
+            k["on"] = not k.get("on"); save_config()
+        if page == cfg["page"]: dock.refresh(int(hw))
 
 def on_redeem(event):
     """Un spectateur a échangé une récompense : lance l'action associée (s'il y en a une)."""
@@ -713,7 +741,7 @@ def state():
                           for hw, k in page["keys"].items() if k.get("alt")},
                 "side_layout": cfg["side"],
                 "widget_types": {k: v for k, v in widgets.TYPES.items()},
-                "widget_bg": "#%02x%02x%02x" % widgets.BG, "sounds": sound_list(), "twitch": tw.status(),
+                "widget_bg": "#%02x%02x%02x" % widgets.BG, "sounds": sound_list(), "twitch": tw.status(), "key_refs": key_refs(),
                 "pressed": {str(k): t for k, t in dock.pressed_at.items() if time.time() - t < 1.5}}
 
 def key_fields(body):
@@ -832,7 +860,7 @@ class H(BaseHTTPRequestHandler):
             except obs.OBSError as e: return self._json({"error": str(e)}, 400)
         if p == "/api/twitch":
             try: extra = twitch_op(body)
-            except (twitch.TwitchError, obs.OBSError, sound.SoundError) as e: return self._json({"error": str(e)}, 400)
+            except (twitch.TwitchError, obs.OBSError, sound.SoundError, ValueError) as e: return self._json({"error": str(e)}, 400)
             return self._json({**state(), **extra})
         if p == "/api/sound":
             try: name = save_sound(body.get("name"), body.get("data") or "")
