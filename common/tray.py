@@ -10,8 +10,6 @@ from PIL import Image, ImageDraw
 import streamdock
 import autostart
 
-IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
-PORT_CHOICES = [8765, 8766, 8780, 9000, 18765, 28765]
 
 
 def make_icon(dark=False, size=64):
@@ -131,46 +129,6 @@ def main():
 
     def toggle_dark(icon, _): d.set_dark(not d.dark)
 
-    def set_idle(m):
-        def f(icon, _):
-            with streamdock.lock:
-                streamdock.cfg["idle_minutes"] = m; streamdock.save_config()
-        return f
-
-    def toggle_web(icon, _): streamdock.set_web_enabled(not streamdock.web_enabled())
-
-    def toggle_auto(icon, _):
-        err = autostart.set_enabled(not autostart.enabled())
-        if err: print(err, flush=True)
-        icon.update_menu()
-
-    def set_port(p):
-        def f(icon, _):
-            err = streamdock.set_port(p)
-            if err:
-                print(err, flush=True)
-                try: icon.notify(err, "Stream Dock")
-                except Exception: pass
-            icon.update_menu()
-        return f
-
-    def toggle_lan(icon, _):
-        err = streamdock.set_lan_enabled(not streamdock.lan_enabled())
-        if err:
-            try: icon.notify(err, "Stream Dock")
-            except Exception: print(err, flush=True)
-        icon.update_menu()
-
-    def copy(text):
-        try:
-            import tkinter
-            r = tkinter.Tk(); r.withdraw(); r.clipboard_clear(); r.clipboard_append(text); r.update(); r.destroy()
-        except Exception:
-            print(text, flush=True)
-
-    def new_code(icon, _):
-        streamdock.new_lan_code(); icon.update_menu()
-
     def quit_(icon, _):
         d.power_off()
         icon.stop()
@@ -180,24 +138,7 @@ def main():
         Menu.SEPARATOR,
         Item(lambda _: "● Appareil USB branché" if d.connected else "○ Appareil USB non détecté", None, enabled=False),
         Menu.SEPARATOR,
-        Item("Mise en veille si inactif", Menu(*[
-            Item("Jamais" if m == 0 else f"Après {m} min", set_idle(m), radio=True,
-                 checked=lambda _, m=m: streamdock.cfg.get("idle_minutes", 5) == m) for m in IDLE_CHOICES])),
-        Menu.SEPARATOR,
-        Item("Configurer…", lambda icon, _: webbrowser.open(streamdock.APP_URL), default=True),
-        Item("Accès depuis le navigateur sans jeton", toggle_web, checked=lambda _: streamdock.web_enabled()),
-        Item(lambda _: f"Port de l'interface ({streamdock.PORT})", Menu(*[
-            Item(str(p) + (" (par défaut)" if p == streamdock.DEFAULT_PORT else ""), set_port(p), radio=True,
-                 checked=lambda _, p=p: streamdock.PORT == p) for p in PORT_CHOICES])),
-        Menu.SEPARATOR,
-        Item("Accès depuis le réseau local (avec code)", toggle_lan, checked=lambda _: streamdock.lan_enabled()),
-        Item(lambda _: f"Copier l'adresse : {streamdock.lan_url() or 'introuvable'}",
-             lambda icon, _: copy(streamdock.lan_url() or ""), visible=lambda _: streamdock.lan_enabled()),
-        Item(lambda _: f"Copier le code d'accès : {streamdock.lan_code()}",
-             lambda icon, _: copy(streamdock.lan_code()), visible=lambda _: streamdock.lan_enabled()),
-        Item("Nouveau code d'accès", new_code, visible=lambda _: streamdock.lan_enabled()),
-        Menu.SEPARATOR,
-        Item("Lancer au démarrage", toggle_auto, checked=lambda _: autostart.enabled(), enabled=autostart.available()),
+        Item("Configurer le Stream Dock…", lambda icon, _: webbrowser.open(streamdock.APP_URL), default=True),
         Menu.SEPARATOR,
         Item("Quitter Stream Dock", quit_),
     )

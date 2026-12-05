@@ -3,11 +3,11 @@
 import objc
 from AppKit import (NSApplication, NSApp, NSStatusBar, NSVariableStatusItemLength, NSMenu, NSMenuItem,
                     NSWindow, NSBackingStoreBuffered, NSMakeRect, NSImage, NSAlert, NSOpenPanel, NSTextField,
-                    NSWindowStyleMaskTitled, NSWindowStyleMaskClosable, NSWindowStyleMaskResizable,
+                    NSWindowStyleMaskTitled, NSWindowStyleMaskClosable,
                     NSWindowStyleMaskMiniaturizable, NSApplicationActivationPolicyAccessory,
                     NSApplicationActivationPolicyRegular, NSAlertFirstButtonReturn)
 from Foundation import NSObject, NSURL, NSURLRequest, NSTimer, NSRunLoop, NSRunLoopCommonModes
-from AppKit import NSWorkspace, NSControlStateValueOn, NSControlStateValueOff
+from AppKit import NSWorkspace
 import threading
 from WebKit import WKWebView, WKWebViewConfiguration
 
@@ -20,7 +20,6 @@ from AppKit import NSPasteboardURLReadingFileURLsOnlyKey
 
 # La fenêtre s'ouvre au lancement : le serveur local est démarré à ce moment-là.
 URL = streamdock.start(serve=False)
-IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
 
 
 class DropWebView(WKWebView):
@@ -70,39 +69,11 @@ class Delegate(NSObject):
         self.webstatus.setEnabled_(False)
         menu.addItem_(self.webstatus)
         menu.addItem_(NSMenuItem.separatorItem())
-        idle = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Mise en veille si inactif", None, "")
-        sub = NSMenu.alloc().init(); sub.setAutoenablesItems_(False)
-        self.idle_items = []
-        for m in IDLE_CHOICES:
-            it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-                "Jamais" if m == 0 else f"Après {m} min", "setIdle:", "")
-            it.setTag_(m); sub.addItem_(it); self.idle_items.append(it)
-        idle.setSubmenu_(sub); menu.addItem_(idle)
-        menu.addItem_(NSMenuItem.separatorItem())
-        menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Configurer…", "openWindow:", ","))
-        self.webtoggle = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-            "Accès depuis le navigateur", "toggleWeb:", "")
-        menu.addItem_(self.webtoggle)
+        menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Configurer le Stream Dock…", "openWindow:", ","))
         self.webopen = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
             "Ouvrir dans le navigateur", "openBrowser:", "")
         menu.addItem_(self.webopen)
-        self.portitem = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Port…", "changePort:", "")
-        menu.addItem_(self.portitem)
-        menu.addItem_(NSMenuItem.separatorItem())
-        self.lantoggle = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-            "Accès depuis le réseau local", "toggleLan:", "")
-        menu.addItem_(self.lantoggle)
-        self.lanaddr = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("…", "copyLanUrl:", "")
-        menu.addItem_(self.lanaddr)
-        self.lancode = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("…", "copyLanCode:", "")
-        menu.addItem_(self.lancode)
-        self.lannew = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Nouveau code d'accès", "newLanCode:", "")
-        menu.addItem_(self.lannew)
         menu.setAutoenablesItems_(False)
-        menu.addItem_(NSMenuItem.separatorItem())
-        self.autoitem = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Lancer au démarrage", "toggleAutostart:", "")
-        self.autoitem.setEnabled_(autostart.available())
-        menu.addItem_(self.autoitem)
         menu.addItem_(NSMenuItem.separatorItem())
         menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Quitter Stream Dock", "terminate:", "q"))
         self.item.setMenu_(menu)
@@ -131,22 +102,8 @@ class Delegate(NSObject):
             bar = NSImage.imageWithSystemSymbolName_accessibilityDescription_(
                 "moon.fill" if d.dark else "square.grid.3x3.fill", "Stream Dock")
             if bar: bar.setTemplate_(True); self.item.button().setImage_(bar)
-        cur = streamdock.cfg.get("idle_minutes", 5)
-        for it in self.idle_items:
-            it.setState_(NSControlStateValueOn if it.tag() == cur else NSControlStateValueOff)
         on = streamdock.web_enabled()
-        self.webtoggle.setState_(NSControlStateValueOn if on else NSControlStateValueOff)
         self.webopen.setEnabled_(on)
-        self.portitem.setTitle_(f"Changer le port ({streamdock.PORT})…")
-        self.autoitem.setState_(NSControlStateValueOn if autostart.enabled() else NSControlStateValueOff)
-        lan = streamdock.lan_enabled()
-        self.lantoggle.setState_(NSControlStateValueOn if lan else NSControlStateValueOff)
-        for it in (self.lanaddr, self.lancode, self.lannew): it.setHidden_(not lan)
-        if lan:
-            u = streamdock.lan_url()
-            self.lanaddr.setTitle_(f"Copier l'adresse : {u}" if u else "Adresse réseau introuvable (Wi-Fi / câble ?)")
-            self.lanaddr.setEnabled_(bool(u))
-            self.lancode.setTitle_(f"Copier le code d'accès : {streamdock.lan_code()}")
         if not streamdock.server_running():
             self.webstatus.setTitle_("Interface web coupée (port fermé)")
         elif streamdock.lan_enabled():
@@ -175,84 +132,9 @@ class Delegate(NSObject):
         d.set_dark(not d.dark)   # éteint, ou rallume (même après une mise en veille auto)
         self.tick_(None)
 
-    def setIdle_(self, item):
-        with streamdock.lock:
-            streamdock.cfg["idle_minutes"] = int(item.tag()); streamdock.save_config()
-        self.tick_(None)
-
-    def toggleWeb_(self, _):
-        on = not streamdock.web_enabled()
-        streamdock.set_web_enabled(on)
-        if on: streamdock.start_server()
-        elif not (self.window and self.window.isVisible()) and not streamdock.lan_enabled():
-            threading.Thread(target=streamdock.stop_server, daemon=True).start()
-        self.tick_(None)
-
     def systemWillSleep_(self, _): streamdock.dock.power_off()
     def systemDidWake_(self, _): streamdock.dock.power_on()
     def applicationWillTerminate_(self, _): streamdock.dock.power_off()
-
-    def toggleAutostart_(self, _):
-        err = autostart.set_enabled(not autostart.enabled())
-        if err:
-            a = NSAlert.alloc().init(); a.setMessageText_(err); a.runModal()
-        self.tick_(None)
-
-    def toggleLan_(self, _):
-        on = not streamdock.lan_enabled()
-        if on:
-            NSApp.activateIgnoringOtherApps_(True)
-            a = NSAlert.alloc().init()
-            a.setMessageText_("Autoriser l'accès depuis le réseau local ?")
-            a.setInformativeText_("Les appareils de ton réseau pourront ouvrir la configuration du Stream Dock "
-                                  "après avoir saisi le code d'accès affiché dans ce menu. Une touche pouvant lancer "
-                                  "une commande sur ce Mac, ne donne ce code qu'à des personnes de confiance.\n\n"
-                                  "macOS peut demander d'autoriser les connexions entrantes : accepte.")
-            a.addButtonWithTitle_("Autoriser"); a.addButtonWithTitle_("Annuler")
-            if a.runModal() != NSAlertFirstButtonReturn: return
-        err = streamdock.set_lan_enabled(on)
-        if err: self._alert(err)
-        if not on and not streamdock.web_enabled() and not (self.window and self.window.isVisible()):
-            threading.Thread(target=streamdock.stop_server, daemon=True).start()
-        self.tick_(None)
-
-    @objc.python_method
-    def _copy(self, text):
-        from AppKit import NSPasteboard, NSPasteboardTypeString
-        pb = NSPasteboard.generalPasteboard(); pb.clearContents(); pb.setString_forType_(text, NSPasteboardTypeString)
-
-    def copyLanUrl_(self, _):
-        u = streamdock.lan_url()
-        if u: self._copy(u)
-
-    def copyLanCode_(self, _): self._copy(streamdock.lan_code())
-
-    def newLanCode_(self, _):
-        NSApp.activateIgnoringOtherApps_(True)
-        a = NSAlert.alloc().init()
-        a.setMessageText_("Créer un nouveau code d'accès ?")
-        a.setInformativeText_("Les appareils déjà connectés depuis le réseau devront saisir le nouveau code.")
-        a.addButtonWithTitle_("Nouveau code"); a.addButtonWithTitle_("Annuler")
-        if a.runModal() == NSAlertFirstButtonReturn:
-            streamdock.new_lan_code(); self.tick_(None)
-
-    def changePort_(self, _):
-        NSApp.activateIgnoringOtherApps_(True)
-        while True:
-            a = NSAlert.alloc().init()
-            a.setMessageText_("Port de l'interface web")
-            a.setInformativeText_(f"Adresse : http://127.0.0.1:<port>/ — entre 1024 et 65535 "
-                                  f"(par défaut {streamdock.DEFAULT_PORT}).")
-            a.addButtonWithTitle_("Changer"); a.addButtonWithTitle_("Annuler")
-            f = NSTextField.alloc().initWithFrame_(NSMakeRect(0, 0, 120, 24)); f.setStringValue_(str(streamdock.PORT))
-            a.setAccessoryView_(f); a.window().setInitialFirstResponder_(f)
-            if a.runModal() != NSAlertFirstButtonReturn: return
-            err = streamdock.set_port(f.stringValue().strip())
-            if not err: break
-            self._alert(err)
-        if self.web is not None:   # la fenêtre de l'app suit le nouveau port
-            self.web.loadRequest_(NSURLRequest.requestWithURL_(NSURL.URLWithString_(streamdock.APP_URL)))
-        self.tick_(None)
 
     def openBrowser_(self, _):
         if streamdock.start_server():
@@ -266,12 +148,10 @@ class Delegate(NSObject):
         if not streamdock.start_server():
             self._alert(f"Le port {streamdock.PORT} est déjà utilisé par un autre programme.")
         if self.window is None:
-            style = (NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                     NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable)
+            style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable   # taille fixe
             w = NSWindow.alloc().initWithContentRect_styleMask_backing_defer_(
                 NSMakeRect(0, 0, 1000, 560), style, NSBackingStoreBuffered, False)
-            w.setTitle_("Stream Dock"); w.setReleasedWhenClosed_(False); w.center()
-            w.setFrameAutosaveName_("StreamDockMain"); w.setDelegate_(self)
+            w.setTitle_("Stream Dock"); w.setReleasedWhenClosed_(False); w.center(); w.setDelegate_(self)
             web = DropWebView.alloc().initWithFrame_configuration_(w.contentView().bounds(),
                                                                  WKWebViewConfiguration.alloc().init())
             web.setAutoresizingMask_(18)  # largeur + hauteur

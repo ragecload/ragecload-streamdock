@@ -20,6 +20,7 @@ import widgets
 import obs
 import sound
 import twitch
+import autostart
 import plat
 from plat import accessibility_ok, find_app, file_icon, display_name, system_idle
 
@@ -834,6 +835,30 @@ class H(BaseHTTPRequestHandler):
         _lan_fails[ip] = fails + [now]; time.sleep(1)
         self._json({"error": "Code incorrect"}, 403)
 
+    def _settings(self, body):
+        """Fenêtre Réglages : démarrage auto et accès (seulement depuis cet ordinateur). Renvoie l'état des accès."""
+        local = self._is_local()
+        if any(k in body for k in ("autostart", "web", "lan", "new_code", "port")) and not local:
+            raise ValueError("Réglage modifiable seulement sur l'ordinateur du Stream Dock")
+        if "autostart" in body:
+            err = autostart.set_enabled(bool(body["autostart"]))
+            if err: raise ValueError(err)
+        if "web" in body: set_web_enabled(bool(body["web"]))
+        if "port" in body:
+            err = set_port(body["port"])
+            if err: raise ValueError(err)
+        if body.get("new_code"): new_lan_code()
+        if "lan" in body and bool(body["lan"]) != lan_enabled():
+            on = bool(body["lan"])
+            with lock: cfg["lan_enabled"] = on; save_config()
+            if on: lan_code()
+            # Le port est rouvert (autre adresse d'écoute) juste après la réponse.
+            threading.Thread(target=lambda: (time.sleep(0.3), set_lan_enabled(on)), daemon=True).start()
+        out = {"local": local, "autostart": autostart.enabled(), "autostart_available": autostart.available(),
+               "web": web_enabled(), "lan": lan_enabled(), "port": PORT, "default_port": DEFAULT_PORT}
+        if local and lan_enabled(): out.update(lan_url=lan_url(), lan_code=lan_code())
+        return out
+
     def _send_html(self, name):
         b = open(os.path.join(HERE, name), "rb").read()
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -889,6 +914,9 @@ class H(BaseHTTPRequestHandler):
             try: extra = twitch_op(body)
             except (twitch.TwitchError, obs.OBSError, sound.SoundError, ValueError) as e: return self._json({"error": str(e)}, 400)
             return self._json({**state(), **extra})
+        if p == "/api/settings":
+            try: return self._json({**state(), "access": self._settings(body)})
+            except ValueError as e: return self._json({"error": str(e)}, 400)
         if p == "/api/sound":
             try: name = save_sound(body.get("name"), body.get("data") or "")
             except (ValueError, OSError) as e: return self._json({"error": str(e)}, 400)

@@ -2,23 +2,23 @@
 
 App libre pour le **Mirabox Stream Dock 293S** (USB `5548:6670`, aussi vendu sous d'autres marques), sans le logiciel du fabricant. Elle parle directement au périphérique en HID.
 
-- Icône dans la barre des menus (Mac) ou la zone de notification (Windows, Linux), fonctionne en arrière-plan
-- « Lancer au démarrage » dans le menu de l'icône : l'app démarre en arrière-plan, sans fenêtre, à l'ouverture de session (activé d'office par `install.sh` sous Linux)
+- Icône dans la barre des menus (Mac) ou la zone de notification (Windows, Linux), fonctionne en arrière-plan ; les options (veille, transition, démarrage, OBS, Twitch, accès, port) sont réunies dans la fenêtre **⚙︎ Réglages**, avec un bouton « ? » qui explique chaque champ
+- « Lancer au démarrage » (⚙︎ Réglages → Général) : l'app démarre en arrière-plan, sans fenêtre, à l'ouverture de session (activé d'office par `install.sh` sous Linux)
 - 15 touches : texte, image, couleurs ; actions : ouvrir une app/fichier/URL, commande shell, raccourci clavier, taper un texte, volume, changement de page
 - Glisser une app (Finder, Dock, Launchpad) ou un fichier sur une touche : icône, nom et lancement ajoutés automatiquement, puis modifiables ; plusieurs apps d'un coup remplissent les touches libres suivantes
 - Touches à deux états (va-et-vient) : chaque appui exécute l'action de l'état affiché puis passe à l'autre (ex. ▶︎ lecture / ⏸ pause), avec option « suivre la musique » (Spotify / Musique)
 - Actions multimédia : lecture/pause, morceau suivant/précédent (comme les touches du clavier)
-- **OBS Studio** (pour animer un stream) : lancer une source média (son, vidéo — affichée puis relancée depuis le début), changer de scène, afficher / masquer une source. Passe par OBS WebSocket 5, intégré à OBS 28+ : dans OBS, Outils → Paramètres du serveur WebSocket → Activer ; puis dans l'app, « Connexion OBS… » sous l'action (adresse, port 4455, mot de passe). Les scènes et sources d'OBS sont proposées dans la liste
+- **OBS Studio** (pour animer un stream) : lancer une source média (son, vidéo — affichée puis relancée depuis le début), changer de scène, afficher / masquer une source. Passe par OBS WebSocket 5, intégré à OBS 28+ : dans OBS, Outils → Paramètres du serveur WebSocket → Activer ; puis dans l'app, ⚙︎ Réglages → OBS (adresse, port 4455, mot de passe). Les scènes et sources d'OBS sont proposées dans la liste
 - **Points de chaîne Twitch** : quand un spectateur échange une récompense, l'app lance un son, un média OBS, change de scène… (voir [Twitch](#twitch))
 - **Jouer un son** directement sur l'ordinateur, sans OBS : importer un fichier audio (mp3, wav, m4a, ogg, flac…) depuis l'éditeur, ou donner son chemin ; un nouvel appui arrête le son. Le son passe dans le stream seulement si OBS capture le son du bureau. Lecteur : afplay (Mac), Windows Media (Windows), mpv / ffplay / paplay (Linux)
 - Couper / rétablir le micro ou le son d'un appareil audio (fifine SC3 par défaut, ou un autre par son nom), avec icône qui suit l'état réel. Les autres boutons de la SC3 (RGB, effets de voix, auto-tune, pads, mute par voie) ne sont pas pilotables depuis l'ordinateur : la table n'accepte aucune commande USB
-- Mise en veille de l'écran quand le Mac n'est plus utilisé (délai réglable, 5 min par défaut), et « Éteindre l’écran du Stream Dock » en tête du menu de la barre des menus (icône lune quand il est éteint) ou par une touche (ex. pendant un film) ; un appui sur une touche rallume
+- Mise en veille de l'écran quand le Mac n'est plus utilisé (délai réglable dans ⚙︎ Réglages, 5 min par défaut), et « Éteindre l’écran du Stream Dock » en tête du menu de la barre des menus (icône lune quand il est éteint) ou par une touche (ex. pendant un film) ; un appui sur une touche rallume
 - Transitions entre les pages au choix (fondu enchaîné, vague, rideau, diagonale, depuis le centre, dissolution) avec durée réglable et bouton pour essayer ; seules les touches changent, la colonne des widgets n’est jamais touchée
 - Dossiers d'icônes : une touche « Dossier » affiche un aperçu de son contenu et ouvre un sous-ensemble de touches (touche Retour en haut à gauche) ; glisser une touche ou une app sur un dossier la range dedans, sur « Retour » la ressort ; icône de « Retour » au choix (par dossier ou pour tous) ; dossiers imbriqués possibles
 - Plusieurs pages (renommables, y compris la première), glisser-déposer pour échanger deux touches, luminosité
 - Colonne de droite (écran continu de 3 zones) : widgets flat design sur 1 à 3 zones — horloge, CPU, RAM, disque, réseau, batterie, uptime, musique en cours, texte libre ; couleur d’accent et couleur de fond au choix pour chaque widget
-- Reconnexion automatique ; serveur local uniquement sur `127.0.0.1`, port 8765 par défaut (modifiable dans le menu : « Changer le port… »). Option **« Accès depuis le réseau local »** (désactivée par défaut) : ouvre l'interface aux autres appareils du réseau (`http://<ip-de-la-machine>:<port>/`), protégée par un code d'accès affiché dans le menu ; « Nouveau code d'accès » déconnecte les appareils déjà connectés
-- Option **« Accès depuis le navigateur »** dans le menu : une fois décochée, le port est fermé dès que la fenêtre de l'app est fermée, et même quand elle est ouverte seule la fenêtre de l'app (jeton secret) y a accès
+- Reconnexion automatique ; serveur local uniquement sur `127.0.0.1`, port 8765 par défaut (modifiable dans ⚙︎ Réglages → Accès). Option **« Accès depuis le réseau local »** (désactivée par défaut) : ouvre l'interface aux autres appareils du réseau (`http://<ip-de-la-machine>:<port>/`), protégée par un code d'accès affiché dans ⚙︎ Réglages → Accès ; « Nouveau code d'accès » déconnecte les appareils déjà connectés
+- Option **« Accès depuis le navigateur »** (⚙︎ Réglages → Accès) : une fois décochée, le port est fermé dès que la fenêtre de l'app est fermée, et même quand elle est ouverte seule la fenêtre de l'app (jeton secret) y a accès
 
 ## Aperçu
 
@@ -82,7 +82,7 @@ Sur le PC : installer [Python 3.12](https://www.python.org/downloads/) (cocher �
 `windows\build.bat`. Résultat : `windows\dist\Stream Dock\Stream Dock.exe` et `windows\release\Stream-Dock-Windows.zip`.
 Pour tester sans compiler : `windows\run-dev.bat` (après un premier `build.bat`).
 
-Icône dans la zone de notification (près de l'horloge) ; « Configurer… » ouvre la configuration dans le navigateur.
+Icône dans la zone de notification (près de l'horloge) ; « Configurer le Stream Dock… » ouvre la configuration dans le navigateur.
 Raccourcis : `ctrl+c`, `win+d`, `alt+tab`… (`cmd` = Ctrl). Son, micro (fifine) : API audio de Windows.
 Musique en cours : contrôles multimédias de Windows (Spotify, navigateur…).
 

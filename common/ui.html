@@ -71,6 +71,26 @@
   .tabs button.on { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
   .check { display:flex; align-items:center; gap:6px; margin-top:12px; font-size:12px; }
   .check input { margin:0; }
+  .q { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; padding:0; margin-left:5px;
+    border-radius:50%; font-size:11px; font-weight:700; line-height:1; vertical-align:middle; color:var(--muted);
+    text-transform:none; letter-spacing:0; flex:none; }
+  .q:hover, .q.on { color:#fff; background:var(--accent); border-color:var(--accent); }
+  #tip { position:fixed; z-index:30; max-width:260px; background:rgba(40,40,44,.97); color:#fff; padding:9px 12px; border-radius:9px;
+    font-size:12px; line-height:1.45; box-shadow:0 6px 20px rgba(0,0,0,.3); display:none; -webkit-user-select:text; user-select:text; }
+  #tip b { font-weight:600; }
+  #tip::before { content:''; position:absolute; top:var(--ay, 12px); width:10px; height:10px; background:inherit; transform:rotate(45deg); }
+  #tip.l::before { right:-4px; } #tip.r::before { left:-4px; }
+  #modal { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.35); display:none; align-items:center; justify-content:center; }
+  #modal.open { display:flex; }
+  .dlg { background:var(--panel); border:1px solid var(--line); border-radius:12px; width:480px; height:352px;
+    overflow:hidden; padding:18px 20px 20px; box-shadow:0 18px 50px rgba(0,0,0,.35); }
+  .dlg h2 { font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:20px 0 4px; font-weight:600; }
+  .settabs { margin-top:12px; }
+  .dlg .setrow { display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .dlg .setrow > span:first-child { flex:1; min-width:140px; }
+  .dlg input[type=text], .dlg input[type=password], .dlg input[type=number] { padding:6px 8px; border:1px solid var(--line); border-radius:6px;
+    background:var(--bg); color:var(--text); font:inherit; -webkit-user-select:text; user-select:text; }
+  .mono { font-family:ui-monospace, Menlo, monospace; -webkit-user-select:text; user-select:text; }
 </style>
 </head>
 <body>
@@ -78,7 +98,7 @@
   <header>
     <h1>Stream Dock</h1>
     <span class="status" title="Liaison USB avec le Stream Dock"><span id="dot" class="dot"></span><span id="conn">…</span></span>
-    <span class="status" title="Réglable dans le menu de l'icône Stream Dock (barre des menus)"><span id="wdot" class="dot"></span><span id="web">…</span></span>
+    <span class="status" id="webSt" title="Réglable dans ⚙︎ Réglages → Accès" style="cursor:pointer"><span id="wdot" class="dot"></span><span id="web">…</span></span>
     <span class="spacer"></span>
     <span class="row">Page
       <select id="page" style="width:auto"></select>
@@ -87,17 +107,9 @@
       <button id="delPage" title="Supprimer la page">－</button>
     </span>
     <span class="row">☀︎ <input id="bright" type="range" min="0" max="100"></span>
-    <span class="row" title="Éteint l'écran du Stream Dock quand le Mac n'est plus utilisé">Veille
-      <select id="idle" style="width:auto"></select></span>
-    <span class="row" title="Effet sur le Stream Dock quand on change de page">Transition
-      <select id="trans" style="width:auto"></select>
-      <input id="tms" type="range" min="50" max="3000" step="10" style="width:90px" title="Durée de la transition">
-      <input id="tmsn" type="number" min="50" max="3000" step="10" title="Durée en millisecondes (50 à 3000)"
-        style="width:64px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text">
-      <span style="color:var(--muted)">ms</span>
-      <button id="tplay" title="Essayer la transition sur le Stream Dock">▶︎</button></span>
     <button id="twBtn" title="Points de chaîne Twitch : lancer un son, un média OBS… quand un spectateur échange une récompense"
       style="display:inline-flex;align-items:center;gap:6px"><span id="twdot" class="dot"></span>Twitch</button>
+    <button id="setBtn" title="Réglages">⚙︎ Réglages</button>
 
   </header>
   <nav id="crumbs" class="crumbs"></nav>
@@ -107,6 +119,8 @@
   </div>
 </main>
 <div id="toasts"></div>
+<div id="tip"></div>
+<div id="modal"><div class="dlg" id="dlg"></div></div>
 <aside id="editor"><p class="empty">Sélectionne une touche</p></aside>
 
 <script>
@@ -138,6 +152,10 @@ function saved(p, b) {
     case '/api/brightness': return 'Luminosité enregistrée';
     case '/api/idle': return 'Mise en veille enregistrée';
     case '/api/transition': return (b.mode || b.ms != null) ? 'Transition enregistrée' : '';
+    case '/api/settings': return 'autostart' in b ? (b.autostart ? 'Lancement au démarrage activé' : 'Lancement au démarrage désactivé')
+      : 'web' in b ? (b.web ? 'Accès navigateur autorisé' : 'Accès navigateur bloqué')
+      : 'lan' in b ? (b.lan ? 'Accès réseau local activé' : 'Accès réseau local coupé') : b.new_code ? 'Nouveau code créé'
+      : 'port' in b ? 'Port changé : ' + b.port : '';
     case '/api/page': return b.op === 'add' ? 'Page créée' : b.op === 'delete' ? 'Page supprimée' : b.op === 'rename' ? 'Page renommée' : '';
   }
   return '';
@@ -149,6 +167,29 @@ function toast(msg, err) {
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => { t.classList.remove('show'); setTimeout(() => t.remove(), 300); }, err ? 3500 : 1800);
 }
+// Bouton « ? » : affiche une bulle d'explication à côté (texte HTML simple).
+const tip = t => t ? `<button type="button" class="q" data-tip="${esc(t)}" title="Aide">?</button>` : '';
+let tipFrom = null;
+function hideTip() { $('tip').style.display = 'none'; if (tipFrom) tipFrom.classList.remove('on'); tipFrom = null; }
+function showTip(btn) {
+  const b = $('tip'); hideTip();
+  b.innerHTML = btn.getAttribute('data-tip'); b.style.display = 'block'; b.className = '';
+  const r = btn.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+  const left = r.right + w + 18 > innerWidth;   // à droite du « ? », sinon à gauche (bord de la fenêtre)
+  b.classList.add(left ? 'l' : 'r');
+  b.style.left = (left ? r.left - w - 10 : Math.min(r.right + 10, innerWidth - w - 8)) + 'px';
+  const top = Math.max(8, Math.min(r.top + r.height / 2 - 17, innerHeight - h - 8));
+  b.style.top = top + 'px'; b.style.setProperty('--ay', (r.top + r.height / 2 - top - 5) + 'px');
+  tipFrom = btn; btn.classList.add('on');
+}
+document.addEventListener('click', e => {
+  const q = e.target.closest('.q');
+  if (q) { e.preventDefault(); e.stopPropagation(); if (tipFrom === q) hideTip(); else showTip(q); return; }
+  if (!e.target.closest('#tip')) hideTip();
+}, true);
+document.addEventListener('scroll', hideTip, true);
+addEventListener('resize', hideTip);
+
 function offline(msg) {
   $('dot').className = 'dot'; $('conn').textContent = msg; $('wdot').className = 'dot'; $('web').textContent = '';
 }
@@ -224,13 +265,7 @@ function paint() {
   if (twOpen) twPaint();
   $('web').textContent = S.web_enabled ? 'Accès navigateur : autorisé' : 'Accès navigateur : bloqué (app seulement)';
   if (document.activeElement !== $('bright')) $('bright').value = S.brightness;
-  $('idle').value = S.idle_minutes;
-  if (!$('trans').options.length)
-    $('trans').innerHTML = Object.entries(S.transitions).map(([k, n]) => `<option value="${k}">${n}</option>`).join('');
-  $('trans').value = S.transition;
-  if (document.activeElement !== $('tms')) $('tms').value = S.transition_ms;
-  if (document.activeElement !== $('tmsn')) $('tmsn').value = S.transition_ms;
-  $('tms').disabled = $('tmsn').disabled = S.transition === 'none';
+  if (setOpen) setPaint();
   document.querySelector('.device').classList.toggle('off', S.screen_off);
   const ps = $('page');
   if (ps.options.length !== S.pages.length || [...ps.options].some((o,i)=>o.value!==S.pages[i]))
@@ -299,14 +334,13 @@ function sideEditor(hw) {
   return `
     <div class="row" style="justify-content:space-between"><h1>Colonne de droite</h1></div>
     <div class="seg">
-      <label>Contenu (zone ${slot+1} sur 3)</label><select id="w_type">${types}</select>
+      <label>Contenu (zone ${slot+1} sur 3)${tip("La colonne n'a pas de séparation : un widget sur 2 ou 3 zones s'affiche d'un seul tenant.")}</label><select id="w_type">${types}</select>
       ${g.type === 'static' ? '' : `
       <label>Hauteur</label><div class="chips" id="w_span">${spans}</div>
       <label>Couleur d'accent</label><input type="color" id="w_acc">
       <label>Couleur de fond</label><div class="row"><input type="color" id="w_bg"><button id="w_bgreset">Par défaut</button></div>
       ${g.type === 'text' ? '<label>Texte</label><textarea id="w_val" rows="2" placeholder="Une ligne par ligne"></textarea><button id="w_save" style="margin-top:8px">Appliquer</button>' : ''}`}
-    </div>
-    <div class="help">La colonne n'a pas de séparation : un widget sur 2 ou 3 zones s'affiche d'un seul tenant.</div>`;
+    </div>`;
 }
 function bindSide(hw) {
   const slot = S.side.indexOf(Number(hw)), g = segAt(slot);
@@ -337,8 +371,7 @@ function backEditor(hw) {
   const cur = S.back_face.folder || S.back_face.all || {};
   let icon = cur.icon || null, iconData = null;
   $('editor').innerHTML = `
-    <div class="ehead"><div class="preview"><img id="pv"></div><h1>Touche Retour</h1></div>
-    <div class="help">Cette touche ramène au niveau du dessus. Choisis son apparence. Double-clic dessus pour revenir.</div>
+    <div class="ehead"><div class="preview"><img id="pv"></div><h1>Touche Retour</h1>${tip('Cette touche ramène au niveau du dessus. Choisis son apparence. Double-clic dessus pour revenir.')}</div>
     <label>Texte</label><textarea id="f_label" rows="2" placeholder="Libellé (optionnel)"></textarea>
     <label>Image</label>
     <div class="row"><input type="file" id="f_file" accept="image/*" style="flex:1;min-width:0">
@@ -406,24 +439,17 @@ function select(hw, force) {
     <label>Couleurs (fond / texte)</label>
     <div class="row"><input type="color" id="f_bg"><input type="color" id="f_fg"></div>
     ${side ? '' : `<label>Action</label><select id="f_action">${opts}</select>
-    <div id="valwrap"><label>Paramètre</label><input type="text" id="f_value" list="obslist" autocomplete="off"><datalist id="obslist"></datalist><div class="help" id="f_help"></div></div>
+    <div id="valwrap"><label>Paramètre<span id="f_tip"></span></label><input type="text" id="f_value" list="obslist" autocomplete="off"><datalist id="obslist"></datalist></div>
     <div id="soundwrap" style="display:none" class="row"><button id="f_soundbtn" style="margin-top:8px">🎵 Importer un son…</button>
       <input type="file" id="f_sound" accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aiff,.opus" style="display:none"></div>
     <div id="obswrap" style="display:none">
       <div class="row" style="margin-top:8px"><span id="obsstat" class="help" style="flex:1;margin:0"></span>
         <button id="obsrefresh" title="Recharger les scènes et sources depuis OBS">↻</button><button id="obscfg">Connexion OBS…</button></div>
-      <div id="obsform" style="display:none">
-        <label>Adresse d'OBS (ordinateur / port)</label>
-        <div class="row"><input id="obs_host" placeholder="127.0.0.1" style="flex:1;min-width:0"><input id="obs_port" type="number" min="1" max="65535" placeholder="4455" style="width:84px"></div>
-        <label>Mot de passe du serveur WebSocket</label><input id="obs_pw" type="password" autocomplete="off">
-        <div class="help">Dans OBS : Outils → Paramètres du serveur WebSocket → « Activer le serveur WebSocket », puis « Afficher les infos de connexion ».</div>
-        <button id="obssave" style="margin-top:8px">Se connecter</button>
-      </div>
     </div>
-    <div id="folderwrap" style="display:none"><div class="help">Glisse des touches (ou des apps du Finder) sur le dossier pour les ranger dedans.
-      Sur le Stream Dock, la touche en haut à gauche du dossier sert à revenir. Double-clic sur le dossier pour l'ouvrir ici.
-      Effacer le dossier supprime aussi son contenu.</div>
-      <button id="f_open" style="margin-top:8px">📂 Ouvrir le dossier</button></div>`}
+    <div id="folderwrap" style="display:none"><label>Dossier${tip("Glisse des touches (ou des apps du Finder) sur le dossier pour les ranger dedans. "
+      + "Sur le Stream Dock, la touche en haut à gauche du dossier sert à revenir. Double-clic sur le dossier pour l'ouvrir ici. "
+      + "Effacer le dossier supprime aussi son contenu.")}</label>
+      <button id="f_open">📂 Ouvrir le dossier</button></div>`}
     <div class="actions">
       <button class="primary" id="save">Enregistrer</button>
       <button id="clear">Effacer</button>
@@ -432,7 +458,7 @@ function select(hw, force) {
   $('pv').src = 'data:image/png;base64,' + S.previews[hw];
   const SAME = '<option value="same">Même action que l\'état 1</option>';
   const upd = () => { if (side) return; const [, help] = ACTIONS[$('f_action').value] || ['', ''];
-    $('valwrap').style.display = help ? '' : 'none'; $('f_help').textContent = help;
+    $('valwrap').style.display = help ? '' : 'none'; $('f_tip').innerHTML = tip(esc(help));
     const act = $('f_action').value === 'same' ? ((draft[0] || {}).action || '') : $('f_action').value;
     $('obswrap').style.display = act.startsWith('obs_') ? '' : 'none';
     $('soundwrap').style.display = $('f_action').value === 'sound' ? '' : 'none';
@@ -497,21 +523,11 @@ function select(hw, force) {
         $('f_sound').value = ''; };
       r.readAsDataURL(f); };
     $('obsrefresh').onclick = () => obsLoad($('f_action').value, true);
-    $('obscfg').onclick = () => { const f = $('obsform'), open = f.style.display === 'none';
-      f.style.display = open ? '' : 'none';
-      if (open) { $('obs_host').value = S.obs.host; $('obs_port').value = S.obs.port;
-        $('obs_pw').value = ''; $('obs_pw').placeholder = S.obs.has_password ? '•••••• (inchangé)' : 'aucun'; } };
-    $('obssave').onclick = async () => {
-      const b = {host: $('obs_host').value, port: Number($('obs_port').value) || 4455};
-      if ($('obs_pw').value) b.password = $('obs_pw').value;
-      try { const j = await api('/api/obs', b); S = j; OBS_LISTS = j.obs_lists;
-        $('obsform').style.display = 'none'; obsLoad($('f_action').value); }
-      catch (e) { OBS_LISTS = null; $('obsstat').textContent = '⚠︎ ' + e.message; }
-    };
-    ['obs_host','obs_port','obs_pw'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') $('obssave').onclick(); }));
+    $('obscfg').onclick = () => openSettings('obs');
+    onObsSaved = () => { if ($('obsstat')) obsLoad($('f_action').value); };
   }
   fill(); showTabs();
-  $('editor').querySelectorAll('input,textarea,select').forEach(i => { if (!i.id.startsWith('obs_')) i.addEventListener('input', () => dirty = true); });
+  $('editor').querySelectorAll('input,textarea,select').forEach(i => { i.addEventListener('input', () => dirty = true); });
   $('f_file').onchange = e => { const f = e.target.files[0]; if (!f) return; const d = draft[tab];
     const r = new FileReader(); r.onload = () => { d.icon_data = r.result; delete d.icon; dirty = true; }; r.readAsDataURL(f); };
   $('f_noimg').onclick = () => { const d = draft[tab]; delete d.icon; delete d.icon_data; $('f_file').value = ''; dirty = true; };
@@ -541,13 +557,16 @@ const twKeyName = ref => { const k = (S.key_refs || []).find(x => x[0] === ref);
   return k ? (k[2] || (ACTIONS[k[3]] || [k[3]])[0]) + (S.key_refs.some(x => x[1] !== k[1]) ? ' (' + k[1] + ')' : '') : 'touche introuvable'; };
 const twWhat = r => r.action === 'key_press' ? 'Appuyer sur : ' + (r.value ? twKeyName(r.value) : '…')
   : ACTIONS[r.action][0] + (r.value ? ' : ' + r.value : '');
+const TW_CID_HELP = "À faire une seule fois : sur <b>dev.twitch.tv/console/apps</b>, « Register Your Application » : nom au choix, "
+  + "OAuth Redirect URL <b>http://localhost</b>, catégorie « Application Integration », type de client <b>« Public »</b>. "
+  + "Copie ensuite le « Client ID » ici.";
 const TW_HOLDER = {sound: 'Son importé ou chemin du fichier', obs_media: 'Nom de la source média OBS', obs_scene: 'Nom de la scène OBS',
   obs_toggle: 'Nom de la source OBS', hotkey: 'ex. cmd+shift+4', text: 'Texte à taper', open: 'App, fichier ou lien'};
 const twUnfold = new Set();   // règles dépliées (objets de twRules)
-let twOpen = false, twMode = '', twCidEdit = false, TW_REWARDS = null, twRewardsErr = '', twRules = [];
+let twOpen = false, twMode = '', TW_REWARDS = null, twRewardsErr = '', twRules = [];
 function twitchPanel() {
   if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
-  sel = null; dirty = false; twOpen = true; twCidEdit = false; TW_REWARDS = null; twRewardsErr = '';
+  sel = null; dirty = false; twOpen = true; TW_REWARDS = null; twRewardsErr = '';
   twRender(); paint();
   if (!OBS_LISTS) fetch('/api/obs_list', {method:'POST', headers:{'X-Token': TOKEN, 'Content-Type':'application/json'}, body:'{}'})
     .then(r => r.ok ? r.json() : null).then(j => { if (j && j.obs_lists) { OBS_LISTS = j.obs_lists; twLists(); } }).catch(() => {});
@@ -564,21 +583,15 @@ function twLists() {
   if ($('tw_dl')) $('tw_dl').innerHTML = h;
 }
 function twRender() {
-  const T = S.twitch; twMode = `${!!T.client_id}|${!!T.login}|${twCidEdit}`;
+  const T = S.twitch; twMode = `${!!T.client_id}|${!!T.login}`;
   let h = `<div class="ehead"><h1>Points de chaîne</h1></div>
     <div class="help" id="tw_status" style="font-size:12px"></div>`;
-  if (!T.client_id || twCidEdit) {
-    h += `<label>Client ID Twitch</label>
-      <div class="row"><input type="text" id="tw_cid" placeholder="ex. 7x9k2…" autocomplete="off" spellcheck="false"><button id="tw_cidsave" class="primary">OK</button></div>
-      <div class="help">À faire une seule fois : sur <b>dev.twitch.tv/console/apps</b>, « Register Your Application » :
-        nom au choix, OAuth Redirect URL <b>http://localhost</b>, catégorie « Application Integration »,
-        type de client <b>« Public »</b>. Copie ensuite le « Client ID » ici.</div>
-      ${T.client_id ? '<button id="tw_cidcancel" style="margin-top:8px">Annuler</button>' : ''}`;
+  if (!T.client_id) {
+    h += `<label>Client ID Twitch${tip(TW_CID_HELP)}</label>
+      <button id="tw_cidset" class="primary">Saisir le Client ID dans les réglages</button>`;
   } else if (!T.login) {
-    h += `<div id="tw_login"></div>
-      <div class="help" style="margin-top:14px">Il faut une chaîne Affiliée ou Partenaire (points de chaîne).
-        L'app doit tourner pendant le stream pour recevoir les échanges.</div>
-      <div class="help"><a href="#" id="tw_cidchange">Changer le Client ID</a></div>`;
+    h += `<label>Connexion${tip("Il faut une chaîne Affiliée ou Partenaire (points de chaîne). L'app doit tourner pendant le stream pour recevoir les échanges.")}</label>
+      <div id="tw_login"></div>`;
   } else {
     h += `<label>Récompense → action</label><div id="tw_rules"></div>
       <div class="actions" style="margin-top:10px"><button id="tw_add">＋ Ajouter</button><button id="tw_save" class="primary">Enregistrer</button></div>
@@ -592,13 +605,7 @@ function twRender() {
   $('editor').innerHTML = h + '<div id="tw_dl"></div>';
   twLists();
   const on = (id, f) => { if ($(id)) $(id).onclick = f; };
-  if ($('tw_cid')) {
-    $('tw_cid').value = T.builtin_client ? '' : T.client_id;
-    const saveCid = async () => { try { S = await api('/api/twitch', {op:'client_id', client_id: $('tw_cid').value.trim()}); twCidEdit = false; twRender(); } catch (_) {} };
-    on('tw_cidsave', saveCid); $('tw_cid').onkeydown = e => { if (e.key === 'Enter') saveCid(); };
-    on('tw_cidcancel', () => { twCidEdit = false; twRender(); });
-  }
-  on('tw_cidchange', e => { e.preventDefault(); twCidEdit = true; twRender(); });
+  on('tw_cidset', () => openSettings('tw'));
   if ($('tw_rules')) {
     twRules = JSON.parse(JSON.stringify(T.rules || []));
     twRulesRender();
@@ -658,10 +665,9 @@ function twRulesRender() {
         (S.key_refs || []).map(x => `<option value="${esc(x[0])}">${esc(twKeyName(x[0]))}</option>`).join('')}</select>` : ''}
       ${TW_HOLDER[r.action] ? `<label>Paramètre</label><input type="text" class="tw_val" autocomplete="off" list="twdl_${r.action}" placeholder="${esc(TW_HOLDER[r.action])}">` : ''}
       <div class="row" style="margin-top:8px;gap:6px"><button class="tw_test" style="padding:6px 9px">Tester</button>
-        ${cur && cur.manageable ? '<button class="tw_delrw" style="padding:6px 9px" title="Supprime la récompense de ta chaîne Twitch">Supprimer</button>' : ''}
-        <button class="tw_del" style="margin-left:auto;padding:6px 9px" title="Retire la règle (la récompense reste sur Twitch)">Retirer</button></div>
-      ${cur && cur.manageable ? ''
-        : cur ? '<div class="help" style="margin-top:8px">Créée sur Twitch : à modifier ou supprimer depuis <a href="#" class="tw_dash">le tableau de bord Twitch</a>.</div>' : ''}</div>`;
+        ${cur && cur.manageable ? '<button class="tw_delrw" style="padding:6px 9px" title="Supprime la récompense de ta chaîne Twitch">Supprimer</button>'
+          : cur ? `<button class="tw_dash" style="padding:6px 9px">Tableau de bord</button>${tip('Récompense créée sur Twitch : elle se modifie ou se supprime seulement depuis le tableau de bord Twitch.')}` : ''}
+        <button class="tw_del" style="margin-left:auto;padding:6px 9px" title="Retire la règle (la récompense reste sur Twitch)">Retirer</button></div></div>`;
     const q = c => d.querySelector(c);
     q('.tw_head').onclick = () => { if (twUnfold.has(r)) twUnfold.delete(r); else twUnfold.add(r); twRulesRender(); };
     q('.tw_rw').value = r.reward_id || ''; q('.tw_act').value = r.action; if (q('.tw_val')) q('.tw_val').value = r.value || '';
@@ -689,7 +695,7 @@ async function twSave() {
 }
 function twPaint() {
   const T = S.twitch;
-  if (`${!!T.client_id}|${!!T.login}|${twCidEdit}` !== twMode && !dirty) return twRender();
+  if (`${!!T.client_id}|${!!T.login}` !== twMode && !dirty) return twRender();
   const st = !T.client_id ? 'Pas encore configuré.' : !T.login ? 'Pas connecté à Twitch.'
     : T.connected ? ''
     : (T.error ? esc(T.error) : 'Connexion à Twitch…');
@@ -699,13 +705,11 @@ function twPaint() {
     if ($('tw_login').dataset.v !== v) {
       $('tw_login').dataset.v = v;
       $('tw_login').innerHTML = T.device ? `
-        <label>Code à saisir sur Twitch</label>
+        <label>Code à saisir sur Twitch${tip("Connecte-toi avec le compte de ta chaîne et autorise l'app. Cette page se met à jour toute seule. Depuis un autre appareil : <b>twitch.tv/activate</b>.")}</label>
         <div style="font:600 26px ui-monospace,Menlo,monospace;letter-spacing:4px;margin:4px 0 10px;-webkit-user-select:text;user-select:text">${esc(T.device.user_code)}</div>
-        <div class="row"><button id="tw_open" class="primary">Ouvrir twitch.tv/activate</button><button id="tw_cancel">Annuler</button></div>
-        <div class="help">Connecte-toi avec le compte de ta chaîne et autorise l'app. Cette page se met à jour toute seule.
-          Depuis un autre appareil : <b>twitch.tv/activate</b>.</div>`
+        <div class="row"><button id="tw_open" class="primary">Ouvrir twitch.tv/activate</button><button id="tw_cancel">Annuler</button></div>`
         : `${T.login_error ? `<div class="help" style="color:#ff453a">${esc(T.login_error)}</div>` : ''}
-        <button id="tw_go" class="primary" style="margin-top:10px">Se connecter à Twitch</button>`;
+        <button id="tw_go" class="primary">Se connecter à Twitch</button>`;
       const on = (id, f) => { if ($(id)) $(id).onclick = f; };
       on('tw_go', async () => { try { S = await api('/api/twitch', {op:'login'}); twPaint(); api('/api/twitch', {op:'open'}).catch(() => {}); } catch (_) {} });
       on('tw_open', () => api('/api/twitch', {op:'open'}).catch(() => {}));
@@ -715,25 +719,163 @@ function twPaint() {
 }
 $('twBtn').onclick = twitchPanel;
 
-$('idle').innerHTML = IDLE.map(m => `<option value="${m}">${m ? 'après ' + m + ' min' : 'jamais'}</option>`).join('');
-$('idle').onchange = async e => { S = await api('/api/idle', {minutes: Number(e.target.value)}); paint(); };
-$('trans').onchange = async e => { S = await api('/api/transition', {mode: e.target.value, preview: true}); paint(); };
-$('tms').oninput = () => { $('tmsn').value = $('tms').value; };
-const setMs = async v => {
-  v = Math.round(Number(v)); if (!Number.isFinite(v)) return paint();
-  v = Math.max(50, Math.min(3000, v)); $('tms').value = $('tmsn').value = v;
-  clearTimeout(setMs.t);   // plusieurs clics rapides sur les flèches : un seul essai à la fin
-  setMs.t = setTimeout(async () => { S = await api('/api/transition', {ms: v, preview: true}); paint(); }, 450);
-};
-$('tms').onchange = e => setMs(e.target.value);
-$('tmsn').onchange = e => setMs(e.target.value);   // Entrée ou sortie du champ ; flèches = ±10 ms
-$('tmsn').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('tplay').onclick = async () => { S = await api('/api/transition', {preview: true}); paint(); };
+// ---------------------------------------------------------------- Réglages (fenêtre)
+let setOpen = false, ACC = null, onObsSaved = null, setTab = 'gen';
+const SET_TABS = [['gen', 'Général'], ['obs', 'OBS'], ['tw', 'Twitch'], ['acc', 'Accès']];
+const IDLE_TIP = "Éteint l'écran du Stream Dock quand l'ordinateur n'est plus utilisé (clavier et souris). Un appui sur une touche le rallume.";
+function openSettings(focus) {
+  setOpen = true; ACC = null; setTab = focus || 'gen'; setRender(); $('modal').classList.add('open');
+  api('/api/settings', {}).then(j => { S = j; ACC = j.access; if (setOpen) setRender(); }).catch(() => {});
+}
+function closeSettings() { setOpen = false; hideTip(); $('modal').classList.remove('open'); $('dlg').innerHTML = ''; }
+$('setBtn').onclick = () => openSettings();
+$('webSt').onclick = () => openSettings('acc');
+$('modal').onclick = e => { if (e.target === $('modal')) closeSettings(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if ($('tip').style.display === 'block') hideTip(); else if (setOpen) closeSettings(); } });
+async function setAcc(body) {
+  try { const j = await api('/api/settings', body); S = j; ACC = j.access; }
+  catch (_) {}
+  setRender();
+}
+function copyText(t) {
+  const done = () => toast('Copié : ' + t);
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+  function fallback() { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select();
+    try { document.execCommand('copy'); done(); } catch (_) { toast('Copie impossible', true); } a.remove(); }
+}
+function setRender() {
+  const A = ACC, T = S.twitch, chk = (id, on, dis) => `<input type="checkbox" id="${id}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}>`;
+  const numStyle = 'width:64px';
+  const pane = (id, on) => `</div><div class="setpane" data-p="${id}"${setTab === id ? '' : ' style="display:none"'}>`;
+  let h = `<div class="row" style="justify-content:space-between"><h1>Réglages</h1><button id="set_close" title="Fermer (Échap)">✕</button></div>
+    <div class="chips settabs">${SET_TABS.map(([id, n]) => `<button data-t="${id}" class="${setTab === id ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div>${pane('gen')}<h2>Stream Dock</h2>
+    <div class="setrow"><span>Mise en veille${tip(IDLE_TIP)}</span>
+      <select id="idle" style="width:auto">${IDLE.map(m => `<option value="${m}">${m ? 'Après ' + m + ' min' : 'Jamais'}</option>`).join('')}</select></div>
+    <div class="setrow"><span>Transition entre les pages${tip("Effet affiché sur le Stream Dock quand on change de page ou de dossier. ▶︎ l'essaie tout de suite.")}</span>
+      <select id="trans" style="width:auto">${Object.entries(S.transitions).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></div>
+    <div class="setrow"><span>Durée de la transition</span>
+      <input id="tms" type="range" min="50" max="3000" step="10" style="width:110px">
+      <input id="tmsn" type="number" min="50" max="3000" step="10" style="${numStyle}"><span style="color:var(--muted)">ms</span>
+      <button id="tplay" title="Essayer la transition sur le Stream Dock">▶︎</button></div>
+    <h2>Démarrage</h2>
+    <div class="setrow"><label class="check" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)">
+      ${chk('set_auto', A && A.autostart, !A || !A.local || !A.autostart_available)} Lancer au démarrage</label>${tip(
+        A && !A.autostart_available ? "Seulement possible depuis l'app installée (pas en mode développement)."
+        : "L'app démarre en arrière-plan à l'ouverture de session, sans ouvrir de fenêtre : les touches marchent tout de suite.")}</div>
+    ${pane('obs')}<h2>Connexion à OBS</h2>
+    <div class="setrow"><span>Adresse et port${tip("Dans OBS : Outils → Paramètres du serveur WebSocket → « Activer le serveur WebSocket », puis « Afficher les infos de connexion ». "
+        + "Si OBS tourne sur cet ordinateur, garde 127.0.0.1.")}</span>
+      <input type="text" id="obs_host" placeholder="127.0.0.1" style="width:130px"><input id="obs_port" type="number" min="1" max="65535" placeholder="4455" style="width:72px"></div>
+    <div class="setrow"><span>Mot de passe</span><input type="password" id="obs_pw" autocomplete="off" style="width:208px"></div>
+    <div class="setrow"><span id="obs_st" style="color:var(--muted);font-size:12px"></span><button id="obssave">Se connecter</button></div>
+    ${pane('tw')}<h2>Application Twitch</h2>
+    <div class="setrow"><span>Client ID${tip(TW_CID_HELP)}</span>
+      <input type="text" id="tw_cid" autocomplete="off" spellcheck="false" placeholder="${T.builtin_client ? 'Celui de l’app' : 'ex. 7x9k2…'}" style="width:208px"></div>
+    <div class="setrow"><span style="color:var(--muted);font-size:12px">${T.login ? 'Le changer déconnecte la chaîne ' + esc(T.login) + '.' : ''}</span><button id="tw_cidsave">Enregistrer</button></div>`;
+  h += pane('acc');
+  if (!A) h += `<h2>Accès</h2><div class="setrow" style="color:var(--muted)">Chargement…</div>`;
+  else if (!A.local) h += `<h2>Accès</h2><div class="setrow" style="color:var(--muted)">Modifiable seulement sur l'ordinateur où le Stream Dock est branché.</div>`;
+  else h += `<h2>Accès à la configuration</h2>
+    <div class="setrow"><label class="check" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)">
+      ${chk('set_web', A.web)} Depuis un navigateur de cet ordinateur</label>${tip(`Permet d'ouvrir cette page dans un navigateur à l'adresse <b>http://127.0.0.1:${A.port}/</b>. `
+        + "Coupé, seule la fenêtre de l'app y a accès.")}</div>
+    <div class="setrow"><label class="check" style="margin:0;text-transform:none;letter-spacing:0;font-size:13px;color:var(--text)">
+      ${chk('set_lan', A.lan)} Depuis le réseau local</label>${tip("Les appareils de ton réseau (téléphone, tablette…) peuvent ouvrir la configuration après avoir saisi le code d'accès. "
+        + "Une touche pouvant lancer une commande sur cet ordinateur, ne donne ce code qu'à des personnes de confiance.")}</div>
+    ${A.lan ? `<div class="setrow"><span>Adresse</span><span class="mono">${esc(A.lan_url || 'introuvable (Wi-Fi / câble ?)')}</span>
+        ${A.lan_url ? '<button id="set_cpurl">Copier</button>' : ''}</div>
+      <div class="setrow"><span>Code d'accès</span><span class="mono" style="font-weight:600;letter-spacing:1px">${esc(A.lan_code || '')}</span>
+        <button id="set_cpcode">Copier</button><button id="set_newcode">Nouveau code</button></div>` : ''}
+    <h2>Port</h2>
+    <div class="setrow"><span>Port de l'interface${tip(`Port utilisé par la fenêtre de l'app et le navigateur, entre 1024 et 65535 (par défaut ${A.default_port}). `
+        + "À changer seulement si un autre programme utilise déjà ce port.")}</span>
+      <input type="number" id="set_port" min="1024" max="65535" style="width:84px"><button id="set_portok">Changer</button></div>`;
+  h += '</div>';
+  const keep = setOpen && $('dlg').innerHTML && document.activeElement && $('dlg').contains(document.activeElement) ? document.activeElement.id : null;
+  const prev = {host: $('obs_host') && $('obs_host').value, port: $('obs_port') && $('obs_port').value, pw: $('obs_pw') && $('obs_pw').value, cid: $('tw_cid') && $('tw_cid').value, port2: $('set_port') ? $('set_port').value : null};
+  $('dlg').innerHTML = h;
+  const on = (id, f) => { if ($(id)) $(id).onclick = f; };
+  on('set_close', closeSettings);
+  $('dlg').querySelectorAll('.settabs button').forEach(b => b.onclick = () => { setTab = b.dataset.t; hideTip(); setRender(); });
+  if ($('set_port')) {
+    $('set_port').value = prev.port2 != null ? prev.port2 : ACC.port;
+    const chPort = async () => {
+      const port = Number($('set_port').value);
+      if (port === ACC.port) return toast('Port inchangé');
+      try { await api('/api/settings', {port});
+        // L'interface a changé d'adresse : on la recharge sur le nouveau port (même jeton).
+        setTimeout(() => { location.href = `${location.protocol}//${location.hostname}:${port}/${location.search}`; }, 600);
+      } catch (_) {}
+    };
+    on('set_portok', chPort); $('set_port').onkeydown = e => { if (e.key === 'Enter') chPort(); };
+  }
+  // Stream Dock
+  $('idle').onchange = async e => { S = await api('/api/idle', {minutes: Number(e.target.value)}); paint(); };
+  $('trans').onchange = async e => { S = await api('/api/transition', {mode: e.target.value, preview: true}); paint(); };
+  $('tms').oninput = () => { $('tmsn').value = $('tms').value; };
+  const setMs = async v => {
+    v = Math.round(Number(v)); if (!Number.isFinite(v)) return paint();
+    v = Math.max(50, Math.min(3000, v)); $('tms').value = $('tmsn').value = v;
+    clearTimeout(setMs.t);   // plusieurs clics rapides sur les flèches : un seul essai à la fin
+    setMs.t = setTimeout(async () => { S = await api('/api/transition', {ms: v, preview: true}); paint(); }, 450);
+  };
+  $('tms').onchange = e => setMs(e.target.value);
+  $('tmsn').onchange = e => setMs(e.target.value);   // Entrée ou sortie du champ ; flèches = ±10 ms
+  $('tmsn').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  on('tplay', async () => { S = await api('/api/transition', {preview: true}); paint(); });
+  // Démarrage et accès
+  if ($('set_auto')) $('set_auto').onchange = e => setAcc({autostart: e.target.checked});
+  if ($('set_web')) $('set_web').onchange = e => {
+    if (!e.target.checked && !TOKEN && !confirm("Couper l'accès navigateur ? Cette page ne marchera plus : seule la fenêtre de l'app restera.")) return setRender();
+    setAcc({web: e.target.checked}); };
+  if ($('set_lan')) $('set_lan').onchange = e => {
+    if (e.target.checked && !confirm("Autoriser l'accès depuis le réseau local ?\n\nLes appareils de ton réseau pourront ouvrir la configuration du Stream Dock "
+      + "après avoir saisi le code d'accès. Une touche pouvant lancer une commande sur cet ordinateur, ne donne ce code qu'à des personnes de confiance.")) return setRender();
+    setAcc({lan: e.target.checked}); };
+  on('set_cpurl', () => copyText(ACC.lan_url));
+  on('set_cpcode', () => copyText(ACC.lan_code));
+  on('set_newcode', () => { if (confirm("Créer un nouveau code d'accès ? Les appareils déjà connectés depuis le réseau devront saisir le nouveau code.")) setAcc({new_code: true}); });
+  // OBS
+  $('obs_host').value = prev.host != null ? prev.host : S.obs.host; $('obs_port').value = prev.port != null ? prev.port : S.obs.port;
+  $('obs_pw').value = prev.pw || ''; $('obs_pw').placeholder = S.obs.has_password ? '•••••• (inchangé)' : 'aucun';
+  $('obs_st').textContent = OBS_LISTS ? `✓ OBS ${OBS_LISTS.version || ''} connecté` : '';
+  const obsSave = async () => {
+    const b = {host: $('obs_host').value, port: Number($('obs_port').value) || 4455};
+    if ($('obs_pw').value) b.password = $('obs_pw').value;
+    $('obs_st').textContent = 'Connexion à OBS…';
+    try { const j = await api('/api/obs', b); S = j; OBS_LISTS = j.obs_lists; $('obs_pw').value = ''; setRender(); }
+    catch (e) { OBS_LISTS = null; $('obs_st').textContent = '⚠︎ ' + e.message; }
+    if (onObsSaved) onObsSaved();
+  };
+  on('obssave', obsSave);
+  ['obs_host','obs_port','obs_pw'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') obsSave(); }));
+  // Twitch
+  $('tw_cid').value = prev.cid != null ? prev.cid : (T.builtin_client ? '' : T.client_id);
+  const saveCid = async () => {
+    const cid = $('tw_cid').value.trim(), cur = T.builtin_client ? '' : T.client_id;
+    if (cid === cur) return toast('Client ID inchangé');
+    if (T.login && !confirm('Changer de Client ID déconnecte ta chaîne Twitch. Continuer ?')) return;
+    try { S = await api('/api/twitch', {op: 'client_id', client_id: cid}); $('tw_cid').value = cid; setRender(); paint(); } catch (_) {}
+  };
+  on('tw_cidsave', saveCid); $('tw_cid').onkeydown = e => { if (e.key === 'Enter') saveCid(); };
+  if (keep && $(keep)) $(keep).focus();
+  setPaint();
+}
+function setPaint() {   // valeurs qui peuvent changer ailleurs (menu de l'icône…)
+  if (!$('idle')) return;
+  if (document.activeElement !== $('idle')) $('idle').value = S.idle_minutes;
+  if (document.activeElement !== $('trans')) $('trans').value = S.transition;
+  if (document.activeElement !== $('tms')) $('tms').value = S.transition_ms;
+  if (document.activeElement !== $('tmsn')) $('tmsn').value = S.transition_ms;
+  $('tms').disabled = $('tmsn').disabled = S.transition === 'none';
+}
+
 $('bright').onchange = e => api('/api/brightness', {value: Number(e.target.value)});
 $('page').onchange = async e => { S = await api('/api/page', {op:'select', name:e.target.value}); paint(); if (sel) select(sel, true); };
 // Clic dans le vide (hors touches, éditeur et commandes) : plus aucune touche sélectionnée.
 document.addEventListener('click', e => {
-  if (sel === null || e.target.closest('.key, #editor, header, #crumbs, #toasts, button, input, select, textarea, a, label')) return;
+  if (sel === null || e.target.closest('.key, #editor, header, #crumbs, #toasts, #modal, #tip, button, input, select, textarea, a, label')) return;
   if (dirty && !confirm('Abandonner les modifications non enregistrées ?')) return;
   sel = null; dirty = false;
   $('editor').innerHTML = '<p class="empty">Sélectionne une touche</p>'; paint();
