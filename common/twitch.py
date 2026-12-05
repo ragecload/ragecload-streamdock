@@ -3,7 +3,7 @@
 - Connexion par « code d'appareil » (twitch.tv/activate) : aucun mot de passe ne passe par l'app.
 - Réception en direct par EventSub WebSocket : rien à héberger, l'app doit simplement tourner pendant le stream.
 - Les récompenses créées depuis l'app sont « gérables » : l'échange est marqué traité si l'action réussit,
-  et les points sont rendus au spectateur si elle échoue. Elles peuvent aussi être mises en pause.
+  et les points sont rendus au spectateur si elle échoue.
 
 Il faut un Client ID Twitch (application de type « Public » créée sur https://dev.twitch.tv/console/apps).
 """
@@ -85,7 +85,6 @@ class Twitch:
                 "login": self.conf.get("login", "") if self.logged_in else "",
                 "connected": self.connected, "error": self.error,
                 "device": self.device, "login_error": self.login_error,
-                "paused": bool(self.conf.get("paused")),
                 "rules": self.conf.get("rules", []), "events": self.events[-15:][::-1]}
 
     # ------------------------------------------------------------ connexion au compte (code d'appareil)
@@ -191,31 +190,13 @@ class Twitch:
 
     def create_reward(self, title, cost):
         j = self.api("POST", "channel_points/custom_rewards", {"broadcaster_id": self.conf["user_id"]},
-                     {"title": title, "cost": cost, "is_paused": bool(self.conf.get("paused"))})
+                     {"title": title, "cost": cost})
         self._rewards = None
         return j["data"][0]["id"]
 
     def delete_reward(self, rid):
         self.api("DELETE", "channel_points/custom_rewards", {"broadcaster_id": self.conf["user_id"], "id": rid})
         self._rewards = None
-
-    def set_paused(self, paused):
-        """Pause : les récompenses créées par l'app sont mises en pause sur Twitch (les autres sont ignorées)."""
-        with self.lock:
-            self.conf["paused"] = bool(paused); self.save()
-        errors = []
-        if self.logged_in:
-            ids = {r.get("reward_id") for r in self.conf.get("rules", [])}
-            try:
-                for r in self.rewards(force=True):
-                    if r["manageable"] and r["id"] in ids and r["paused"] != bool(paused):
-                        try: self.api("PATCH", "channel_points/custom_rewards", {"broadcaster_id": self.conf["user_id"],
-                                                                                  "id": r["id"]}, {"is_paused": bool(paused)})
-                        except TwitchError as e: errors.append(str(e))
-            except TwitchError as e:
-                errors.append(str(e))
-            self._rewards = None
-        return errors
 
     def finish(self, event, ok):
         """Échange d'une récompense gérable : traité si l'action a réussi, sinon points rendus."""

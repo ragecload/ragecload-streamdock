@@ -8,7 +8,7 @@ App libre pour le **Mirabox Stream Dock 293S** (USB `5548:6670`, aussi vendu sou
 - Touches à deux états (va-et-vient) : chaque appui exécute l'action de l'état affiché puis passe à l'autre (ex. ▶︎ lecture / ⏸ pause), avec option « suivre la musique » (Spotify / Musique)
 - Actions multimédia : lecture/pause, morceau suivant/précédent (comme les touches du clavier)
 - **OBS Studio** (pour animer un stream) : lancer une source média (son, vidéo — affichée puis relancée depuis le début), changer de scène, afficher / masquer une source. Passe par OBS WebSocket 5, intégré à OBS 28+ : dans OBS, Outils → Paramètres du serveur WebSocket → Activer ; puis dans l'app, « Connexion OBS… » sous l'action (adresse, port 4455, mot de passe). Les scènes et sources d'OBS sont proposées dans la liste
-- **Points de chaîne Twitch** : quand un spectateur échange une récompense, l'app lance un son, un média OBS, change de scène… (voir [Twitch](#twitch)). Touche « pause / reprise des récompenses » possible
+- **Points de chaîne Twitch** : quand un spectateur échange une récompense, l'app lance un son, un média OBS, change de scène… (voir [Twitch](#twitch))
 - **Jouer un son** directement sur l'ordinateur, sans OBS : importer un fichier audio (mp3, wav, m4a, ogg, flac…) depuis l'éditeur, ou donner son chemin ; un nouvel appui arrête le son. Le son passe dans le stream seulement si OBS capture le son du bureau. Lecteur : afplay (Mac), Windows Media (Windows), mpv / ffplay / paplay (Linux)
 - Couper / rétablir le micro ou le son d'un appareil audio (fifine SC3 par défaut, ou un autre par son nom), avec icône qui suit l'état réel. Les autres boutons de la SC3 (RGB, effets de voix, auto-tune, pads, mute par voie) ne sont pas pilotables depuis l'ordinateur : la table n'accepte aucune commande USB
 - Mise en veille de l'écran quand le Mac n'est plus utilisé (délai réglable, 5 min par défaut), et « Éteindre l’écran du Stream Dock » en tête du menu de la barre des menus (icône lune quand il est éteint) ou par une touche (ex. pendant un film) ; un appui sur une touche rallume
@@ -45,8 +45,8 @@ Bouton **Twitch** en haut de la fenêtre. Il faut une chaîne Affiliée ou Parte
 2. **Se connecter à Twitch** : l'app affiche un code à valider sur twitch.tv/activate. Aucun mot de passe ne passe par l'app.
 3. **Récompense → action** : son local, média OBS, scène OBS, afficher / masquer une source, raccourci, texte, ouvrir.
 
-Les récompenses créées depuis l'app (★) sont validées quand l'action réussit, et les points sont rendus au spectateur si
-elle échoue (OBS fermé…) ; la pause les met aussi en pause sur Twitch. Réception en direct par EventSub WebSocket : rien à héberger.
+Les récompenses créées depuis l'app sont validées quand l'action réussit, et les points sont rendus au spectateur si
+elle échoue (OBS fermé…) ; elles peuvent être supprimées depuis l'app. Réception en direct par EventSub WebSocket : rien à héberger.
 
 ## Organisation du dépôt
 

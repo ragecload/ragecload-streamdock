@@ -550,9 +550,6 @@ def run_action(k):
     elif t == "mic_mute": plat.audio_toggle(v, plat.INPUT)     # v : nom de l'appareil (vide = fifine)
     elif t == "out_mute": plat.audio_toggle(v, plat.OUTPUT)
     elif t == "sound" and v: sound.toggle(sound_path(v))
-    elif t == "twitch_pause":
-        errs = tw.set_paused(not tw.conf.get("paused"))
-        if errs: raise twitch.TwitchError(errs[0])
     elif t == "obs_media" and v: obs.play_media(obs_settings(), v)
     elif t == "obs_scene" and v: obs.set_scene(obs_settings(), v)
     elif t == "obs_toggle" and v: obs.toggle_source(obs_settings(), v)
@@ -569,7 +566,7 @@ def obs_settings():
     o = cfg.get("obs") or {}
     return {"host": o.get("host") or "127.0.0.1", "port": int(o.get("port") or 4455), "password": o.get("password") or ""}
 
-SYNCS = ("music", "mute", "mic", "spk", "twitch")
+SYNCS = ("music", "mute", "mic", "spk")
 
 def real_state(k, fresh=True):
     """État réel suivi par une touche à bascule (True = état 2). fresh : relire maintenant."""
@@ -580,7 +577,6 @@ def real_state(k, fresh=True):
     if s == "mute":
         if fresh: st.muted = plat.is_muted(); st.forced = time.time()
         return st.muted
-    if s == "twitch": return bool(tw.conf.get("paused"))
     if s in ("mic", "spk"):   # CoreAudio : lecture instantanée
         try: return plat.audio_is_muted(key_action(k).get("value") or "", plat.INPUT if s == "mic" else plat.OUTPUT)
         except Exception: return None
@@ -594,8 +590,6 @@ def on_redeem(event):
     rid = (event.get("reward") or {}).get("id")
     rule = next((r for r in tw.conf.get("rules", []) if r.get("reward_id") == rid), None)
     if not rule: return                       # récompense sans action dans l'app : rien à faire
-    if tw.conf.get("paused"):
-        tw.log(event, "ignoré (pause)" + (" — points rendus" if tw.finish(event, False) else "")); return
     try:
         run_action({"action": rule.get("action"), "value": rule.get("value", "")})
         tw.log(event, "✓ " + rule.get("value", "") if rule.get("value") else "✓")
@@ -627,6 +621,10 @@ def twitch_op(body):
     elif op == "open":
         uri = (tw.device or {}).get("uri", "")
         if uri.startswith(("https://www.twitch.tv/", "https://id.twitch.tv/")): plat.open_target(uri)
+    elif op == "dashboard":
+        login = tw.conf.get("login", "")
+        if login and all(c.isalnum() or c == "_" for c in login):
+            plat.open_target(f"https://dashboard.twitch.tv/u/{login}/viewer-rewards/channel-points/rewards")
     elif op == "logout": tw.logout()
     elif op == "rules":
         with lock:
@@ -641,13 +639,10 @@ def twitch_op(body):
         tw.delete_reward(str(body.get("id", "")))
         with lock:
             tw.conf["rules"] = [r for r in tw.conf.get("rules", []) if r.get("reward_id") != body.get("id")]; save_config()
-    elif op == "pause":
-        errs = tw.set_paused(bool(body.get("paused")))
-        if errs: raise twitch.TwitchError(errs[0])
     elif op == "test":
         r = next((r for r in tw.conf.get("rules", []) if r.get("reward_id") == body.get("reward_id")), None)
         if r: run_action({"action": r["action"], "value": r.get("value", "")})
-    if op in ("rewards", "create", "delete_reward", "pause") or (op == "rules" and body.get("with_rewards")):
+    if op in ("rewards", "create", "delete_reward") or (op == "rules" and body.get("with_rewards")):
         return {"twitch_rewards": tw.rewards(force=op != "rules")} if tw.logged_in else {}
     return {}
 
@@ -846,7 +841,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/test":
             k = key_cfg(int(body["hw"])) or {}
             act = str(key_action(k).get("action", ""))
-            if act.startswith("obs_") or act in ("sound", "twitch_pause"):
+            if act.startswith("obs_") or act == "sound":
                 try: run_action(key_action(k))
                 except (obs.OBSError, sound.SoundError, twitch.TwitchError) as e: return self._json({"error": str(e)}, 400)
                 with lock:
