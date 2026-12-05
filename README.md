@@ -28,21 +28,28 @@ L'illustration ci-dessus est dessinée à partir de vraies touches et de vrais w
 
 ## Aperçu
 
-| | |
-|---|---|
-| ![Page d'accueil](docs/captures/1-accueil.png) | ![Touche d'une app](docs/captures/2-touche-app.png) |
-| **Page d'accueil** : apps, multimédia, son, widgets horloge, CPU et RAM | **Touche d'une app** (ici le Terminal) |
-| ![Touche à deux états](docs/captures/3-touche-deux-etats.png) | ![Widgets](docs/captures/4-widgets.png) |
-| **Touche à deux états** ▶︎ / ⏸ qui suit la musique | **Colonne de droite** : widget, hauteur, couleurs d'accent et de fond |
-| ![Action OBS](docs/captures/8-action-obs.png) | ![Bulle d'aide](docs/captures/12-aide.png) |
-| **Action OBS** : lancer une source média | **Bouton « ? »** : explication affichée à côté du champ |
-| ![Réglages](docs/captures/9-reglages.png) | ![Réglages, accès](docs/captures/11-reglages-acces.png) |
-| **⚙︎ Réglages** : veille, transition, démarrage | **⚙︎ Réglages → Accès** : navigateur, réseau local, port |
-| ![Twitch](docs/captures/10-twitch.png) | |
-| **Points de chaîne Twitch** : récompense → action | |
-
-<p align="center"><img src="docs/captures/7-code-acces-reseau.png" width="400" alt="Code d'accès réseau"><br>
-<b>Accès depuis le réseau local</b> : code demandé aux autres appareils</p>
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/captures/1-accueil.png" width="100%" alt="Page d'accueil"><br><b>Page d'accueil</b> : apps, multimédia, son, widgets horloge, CPU et RAM</td>
+<td width="50%" valign="top"><img src="docs/captures/2-touche-app.png" width="100%" alt="Touche d'une app"><br><b>Touche d'une app</b> (ici le Terminal)</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/captures/3-touche-deux-etats.png" width="100%" alt="Touche à deux états"><br><b>Touche à deux états</b> ▶︎ / ⏸ qui suit la musique</td>
+<td width="50%" valign="top"><img src="docs/captures/4-widgets.png" width="100%" alt="Widgets"><br><b>Colonne de droite</b> : widget, hauteur, couleurs d'accent et de fond</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/captures/8-action-obs.png" width="100%" alt="Action OBS"><br><b>Action OBS</b> : lancer une source média</td>
+<td width="50%" valign="top"><img src="docs/captures/12-aide.png" width="100%" alt="Bulle d'aide"><br><b>Bouton « ? »</b> : explication affichée à côté du champ</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/captures/9-reglages.png" width="100%" alt="Réglages"><br><b>⚙︎ Réglages</b> : veille, transition, démarrage</td>
+<td width="50%" valign="top"><img src="docs/captures/11-reglages-acces.png" width="100%" alt="Réglages, accès"><br><b>⚙︎ Réglages → Accès</b> : navigateur, réseau local, port</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/captures/10-twitch.png" width="100%" alt="Twitch"><br><b>Points de chaîne Twitch</b> : récompense → action</td>
+<td width="50%" valign="top"><img src="docs/captures/7-code-acces-reseau.png" width="100%" alt="Code d'accès réseau"><br><b>Accès depuis le réseau local</b> : code demandé aux autres appareils</td>
+</tr>
+</table>
 
 ## Twitch
 
