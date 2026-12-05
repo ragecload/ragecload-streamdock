@@ -1,11 +1,17 @@
 # Stream Dock — macOS, Windows, Linux
 
-App libre pour le **Mirabox Stream Dock 293S** (USB `5548:6670`, aussi vendu sous d'autres marques), sans le logiciel du fabricant. Elle parle directement au périphérique en HID.
+<p align="center"><img src="docs/stream-dock-293s.png" width="640" alt="Le Stream Dock 293S de Mirabox, configuré avec cette app"></p>
+
+**L'application pour le Stream Dock 293S de Mirabox.** Le Stream Dock 293S est un petit pavé USB de 15 touches à écran (chaque touche affiche son image) et d'un écran vertical à droite. Cette app permet de le configurer et de le faire marcher sur Mac, Windows et Linux : choisir l'image de chaque touche, ce qu'elle fait quand on appuie (ouvrir une app, contrôler la musique, OBS, Twitch…), et les widgets de l'écran de droite.
+
+C'est une app libre et indépendante, qui remplace le logiciel du fabricant. Elle n'est pas éditée par Mirabox. Elle parle directement à l'appareil en USB (HID, `5548:6670`), et reconnaît aussi le même modèle vendu sous d'autres marques.
+
+L'illustration ci-dessus est dessinée à partir de vraies touches et de vrais widgets de l'app.
 
 - Icône dans la barre des menus (Mac) ou la zone de notification (Windows, Linux), fonctionne en arrière-plan ; les options (veille, transition, démarrage, OBS, Twitch, accès, port) sont réunies dans la fenêtre **⚙︎ Réglages**, avec un bouton « ? » qui explique chaque champ
 - « Lancer au démarrage » (⚙︎ Réglages → Général) : l'app démarre en arrière-plan, sans fenêtre, à l'ouverture de session (activé d'office par `install.sh` sous Linux)
 - 15 touches : texte, image, couleurs ; actions : ouvrir une app/fichier/URL, commande shell, raccourci clavier, taper un texte, volume, changement de page
-- Glisser une app (Finder, Dock, Launchpad) ou un fichier sur une touche : icône, nom et lancement ajoutés automatiquement, puis modifiables ; plusieurs apps d'un coup remplissent les touches libres suivantes
+- Glisser une app (Finder, Dock, Launchpad) ou un fichier sur une touche : icône et lancement ajoutés automatiquement, puis modifiables ; le nom est gardé mais ne s'affiche que si on coche « Afficher un texte » ; plusieurs apps d'un coup remplissent les touches libres suivantes
 - Touches à deux états (va-et-vient) : chaque appui exécute l'action de l'état affiché puis passe à l'autre (ex. ▶︎ lecture / ⏸ pause), avec option « suivre la musique » (Spotify / Musique)
 - Actions multimédia : lecture/pause, morceau suivant/précédent (comme les touches du clavier)
 - **OBS Studio** (pour animer un stream) : lancer une source média (son, vidéo — affichée puis relancée depuis le début), changer de scène, afficher / masquer une source. Passe par OBS WebSocket 5, intégré à OBS 28+ : dans OBS, Outils → Paramètres du serveur WebSocket → Activer ; puis dans l'app, ⚙︎ Réglages → OBS (adresse, port 4455, mot de passe). Les scènes et sources d'OBS sont proposées dans la liste
