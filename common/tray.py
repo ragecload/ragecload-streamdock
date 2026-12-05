@@ -8,6 +8,7 @@ import sys, threading, time, webbrowser
 from PIL import Image, ImageDraw
 
 import streamdock
+import autostart
 
 IDLE_CHOICES = [0, 1, 2, 5, 10, 15, 30, 60]
 PORT_CHOICES = [8765, 8766, 8780, 9000, 18765, 28765]
@@ -29,8 +30,25 @@ def make_icon(dark=False, size=64):
     return im
 
 
+def already_running():
+    """Une autre instance tient déjà le port de l'interface : on ne lance pas un 2e pilote (il se battrait pour l'USB)."""
+    import socket
+    try:
+        socket.create_connection(("127.0.0.1", streamdock.PORT), timeout=0.5).close()
+    except OSError:
+        return False
+    msg = "Stream Dock est déjà ouvert : utilise son icône dans la zone de notification."
+    print(msg, flush=True)
+    if sys.platform == "win32" and "--background" not in sys.argv:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, "Stream Dock", 0x40)
+    return True
+
+
 def main():
+    if already_running(): return
     url = streamdock.start(serve=True)
+    autostart.refresh()
     background = "--background" in sys.argv
     print("Interface :", url, flush=True)
     try:
@@ -52,6 +70,11 @@ def main():
         return f
 
     def toggle_web(icon, _): streamdock.set_web_enabled(not streamdock.web_enabled())
+
+    def toggle_auto(icon, _):
+        err = autostart.set_enabled(not autostart.enabled())
+        if err: print(err, flush=True)
+        icon.update_menu()
 
     def set_port(p):
         def f(icon, _):
@@ -104,6 +127,8 @@ def main():
         Item(lambda _: f"Copier le code d'accès : {streamdock.lan_code()}",
              lambda icon, _: copy(streamdock.lan_code()), visible=lambda _: streamdock.lan_enabled()),
         Item("Nouveau code d'accès", new_code, visible=lambda _: streamdock.lan_enabled()),
+        Menu.SEPARATOR,
+        Item("Lancer au démarrage", toggle_auto, checked=lambda _: autostart.enabled(), enabled=autostart.available()),
         Menu.SEPARATOR,
         Item("Quitter Stream Dock", quit_),
     )

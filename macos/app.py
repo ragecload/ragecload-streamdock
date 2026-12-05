@@ -15,6 +15,7 @@ import json, os, sys
 # En développement, le code commun est dans ../common (dans l'app compilée, il est déjà inclus).
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
 import streamdock
+import autostart
 from AppKit import NSPasteboardURLReadingFileURLsOnlyKey
 
 # La fenêtre s'ouvre au lancement : le serveur local est démarré à ce moment-là.
@@ -99,11 +100,16 @@ class Delegate(NSObject):
         menu.addItem_(self.lannew)
         menu.setAutoenablesItems_(False)
         menu.addItem_(NSMenuItem.separatorItem())
+        self.autoitem = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Lancer au démarrage", "toggleAutostart:", "")
+        self.autoitem.setEnabled_(autostart.available())
+        menu.addItem_(self.autoitem)
+        menu.addItem_(NSMenuItem.separatorItem())
         menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Quitter Stream Dock", "terminate:", "q"))
         self.item.setMenu_(menu)
         t = NSTimer.timerWithTimeInterval_target_selector_userInfo_repeats_(1.0, self, "tick:", None, True)
         NSRunLoop.currentRunLoop().addTimer_forMode_(t, NSRunLoopCommonModes)  # aussi menu ouvert
-        self.openWindow_(None)
+        autostart.refresh()
+        if "--background" not in sys.argv: self.openWindow_(None)   # lancé à l'ouverture de session : pas de fenêtre
 
     def tick_(self, _):
         ok = streamdock.dock.connected
@@ -126,6 +132,7 @@ class Delegate(NSObject):
         self.webtoggle.setState_(NSControlStateValueOn if on else NSControlStateValueOff)
         self.webopen.setEnabled_(on)
         self.portitem.setTitle_(f"Changer le port ({streamdock.PORT})…")
+        self.autoitem.setState_(NSControlStateValueOn if autostart.enabled() else NSControlStateValueOff)
         lan = streamdock.lan_enabled()
         self.lantoggle.setState_(NSControlStateValueOn if lan else NSControlStateValueOff)
         for it in (self.lanaddr, self.lancode, self.lannew): it.setHidden_(not lan)
@@ -173,6 +180,12 @@ class Delegate(NSObject):
         if on: streamdock.start_server()
         elif not (self.window and self.window.isVisible()) and not streamdock.lan_enabled():
             threading.Thread(target=streamdock.stop_server, daemon=True).start()
+        self.tick_(None)
+
+    def toggleAutostart_(self, _):
+        err = autostart.set_enabled(not autostart.enabled())
+        if err:
+            a = NSAlert.alloc().init(); a.setMessageText_(err); a.runModal()
         self.tick_(None)
 
     def toggleLan_(self, _):

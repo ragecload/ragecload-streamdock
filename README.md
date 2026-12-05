@@ -3,6 +3,7 @@
 App libre pour le **Mirabox Stream Dock 293S** (USB `5548:6670`, aussi vendu sous d'autres marques), sans le logiciel du fabricant. Elle parle directement au périphérique en HID.
 
 - Icône dans la barre des menus (Mac) ou la zone de notification (Windows, Linux), fonctionne en arrière-plan
+- « Lancer au démarrage » dans le menu de l'icône : l'app démarre en arrière-plan, sans fenêtre, à l'ouverture de session (activé d'office par `install.sh` sous Linux)
 - 15 touches : texte, image, couleurs ; actions : ouvrir une app/fichier/URL, commande shell, raccourci clavier, taper un texte, volume, changement de page
 - Glisser une app (Finder, Dock, Launchpad) ou un fichier sur une touche : icône, nom et lancement ajoutés automatiquement, puis modifiables ; plusieurs apps d'un coup remplissent les touches libres suivantes
 - Touches à deux états (va-et-vient) : chaque appui exécute l'action de l'état affiché puis passe à l'autre (ex. ▶︎ lecture / ⏸ pause), avec option « suivre la musique » (Spotify / Musique)
