@@ -415,7 +415,7 @@ function select(hw, force) {
   }
   const opts = Object.entries(ACTIONS).map(([v,[t]]) => `<option value="${v}">${t}</option>`).join('');
   // Touche à bascule : deux états (fond, image, action) ; l'appui exécute l'état affiché puis passe à l'autre.
-  const FIELDS = ['label','emoji','bg','fg','action','value','icon'];
+  const FIELDS = ['label','hide_label','emoji','bg','fg','action','value','icon'];
   const pick = o => Object.fromEntries(FIELDS.filter(f => o && o[f] != null).map(f => [f, o[f]]));
   const draft = [pick(k), k.alt ? pick(k.alt) : {label: '', bg: k.bg, fg: k.fg}];
   let toggle = !!k.alt, tab = 0;
@@ -432,7 +432,9 @@ function select(hw, force) {
         <option value="mic">État 2 quand le micro est coupé (fifine…)</option>
         <option value="spk">État 2 quand le son de l'appareil est coupé (fifine…)</option></select>
     </div>`}
-    <label>Texte</label><textarea id="f_label" rows="2" placeholder="Libellé (optionnel)"></textarea>
+    <label class="check" style="text-transform:none;letter-spacing:0;font-size:12px;color:var(--text)">
+      <input type="checkbox" id="f_showlabel"> Afficher un texte</label>
+    <textarea id="f_label" rows="2" placeholder="Libellé" style="margin-top:6px"></textarea>
     <label>Image</label>
     <div class="row"><input type="file" id="f_file" accept="image/*" style="flex:1;min-width:0">
       <button id="f_noimg" title="Retirer l'image">✕</button></div>
@@ -471,6 +473,7 @@ function select(hw, force) {
   function fill() {  // formulaire <- état affiché
     const d = draft[tab];
     $('f_label').value = d.label || '';
+    $('f_showlabel').checked = !!d.label && !d.hide_label; showLabel();
     $('f_bg').value = d.bg || '#000000'; $('f_fg').value = d.fg || '#ffffff'; $('f_file').value = '';
     if (!side) {
       $('f_action').innerHTML = (tab === 1 ? SAME : '') + opts;
@@ -479,9 +482,14 @@ function select(hw, force) {
   function read() {  // état affiché <- formulaire
     const d = draft[tab];
     Object.assign(d, {label:$('f_label').value, emoji:'', bg:$('f_bg').value, fg:$('f_fg').value});
+    if ($('f_showlabel').checked || !d.label) delete d.hide_label; else d.hide_label = true;
     if (!side) { d.action = $('f_action').value; d.value = $('f_value').value;
       if (d.action === 'same') { delete d.action; delete d.value; }
       else if (d.action === 'none') { delete d.action; if (tab === 1) d.action = 'none'; } }
+  }
+  function showLabel() {   // le texte ne se saisit que si la case est cochée
+    const on = $('f_showlabel').checked;
+    $('f_label').style.display = on ? '' : 'none';
   }
   function showTabs() {
     if (side) return;
@@ -526,6 +534,7 @@ function select(hw, force) {
     $('obscfg').onclick = () => openSettings('obs');
     onObsSaved = () => { if ($('obsstat')) obsLoad($('f_action').value); };
   }
+  $('f_showlabel').onchange = () => { showLabel(); dirty = true; if ($('f_showlabel').checked) $('f_label').focus(); };
   fill(); showTabs();
   $('editor').querySelectorAll('input,textarea,select').forEach(i => { i.addEventListener('input', () => dirty = true); });
   $('f_file').onchange = e => { const f = e.target.files[0]; if (!f) return; const d = draft[tab];

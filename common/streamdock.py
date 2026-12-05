@@ -146,8 +146,8 @@ def _render_folder(k, size):
             im.paste(mini, (x, y), m)
         else:
             d.rounded_rectangle((x, y, x + cell - 1, y + cell - 1), 4, fill=tuple(min(255, c + 14) for c in panel))
-    name = (k.get("label") or "Dossier").split("\n")[0]
-    d.text((size / 2, size - 4), name, font=font(13 if len(name) <= 10 else 11),
+    name = "" if k.get("hide_label") else (k.get("label") or "Dossier").split("\n")[0]
+    if name: d.text((size / 2, size - 4), name, font=font(13 if len(name) <= 10 else 11),
            fill=hex_rgb(k.get("fg", "#ffffff"), (255, 255, 255)), anchor="md")
     return im
 
@@ -165,7 +165,7 @@ def _render(key, size):
     if k.get("back"): return _render_back(size)
     if "_thumbs" in k: return _render_folder(k, size)
     im = Image.new("RGB", (size, size), hex_rgb(k.get("bg", "#000000")))
-    label = (k.get("label") or "").strip()
+    label = "" if k.get("hide_label") else (k.get("label") or "").strip()   # texte décoché : gardé mais pas affiché
     icon_box = size if not label else int(size * 0.68)
     pic = None
     if k.get("icon"):
@@ -549,7 +549,8 @@ def key_cfg(hw):
 # ---------------------------------------------------------------- glisser une app sur une touche
 def key_from_file(path, old=None):
     """Config de touche « ouvrir » pour une app ou un fichier déposé (garde les couleurs existantes)."""
-    k = {"label": display_name(path)[:20], "action": "open", "value": path}
+    # Le nom de l'app est gardé (listes, Twitch) mais pas affiché : le texte se coche dans l'éditeur.
+    k = {"label": display_name(path)[:20], "hide_label": True, "action": "open", "value": path}
     for f in ("bg", "fg"):
         if old and old.get(f): k[f] = old[f]
     icon = file_icon(os.path.realpath(path))  # realpath : pas de flèche « alias » (ex. Safari)
@@ -775,6 +776,7 @@ def state():
 def key_fields(body):
     """Champs d'une touche (ou d'un état) envoyés par l'interface ; enregistre l'image importée."""
     k = {f: body.get(f) for f in ("label", "bg", "fg", "emoji", "action", "value", "icon") if body.get(f) not in (None, "")}
+    if body.get("hide_label") and k.get("label"): k["hide_label"] = True
     if body.get("icon_data"):
         raw = base64.b64decode(body["icon_data"].split(",", 1)[-1])
         Image.open(io.BytesIO(raw)).verify()
