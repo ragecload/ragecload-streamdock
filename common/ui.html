@@ -141,7 +141,7 @@ const api = async (p, body) => {
 // Message de confirmation après chaque enregistrement (rien pour la navigation et les essais).
 function saved(p, b) {
   switch (p) {
-    case '/api/key': return Object.keys(b).length > 1 ? 'Touche enregistrée' : 'Touche effacée';
+    case '/api/key': return b.paste ? 'Touche collée' : Object.keys(b).length > 1 ? 'Touche enregistrée' : 'Touche effacée';
     case '/api/back': return b.reset ? 'Touche Retour remise par défaut' : 'Touche Retour enregistrée';
     case '/api/side': return 'Colonne de droite enregistrée';
     case '/api/obs': return 'Connexion OBS enregistrée';
@@ -882,6 +882,30 @@ function setPaint() {   // valeurs qui peuvent changer ailleurs (menu de l'icôn
 
 $('bright').onchange = e => api('/api/brightness', {value: Number(e.target.value)});
 $('page').onchange = async e => { S = await api('/api/page', {op:'select', name:e.target.value}); paint(); if (sel) select(sel, true); };
+// Copier / coller une touche au clavier (⌘C / ⌘V, Ctrl+C / Ctrl+V), d'une page ou d'un dossier à l'autre.
+let keyClip = null;
+const KEY_FIELDS = ['label','hide_label','emoji','bg','fg','action','value','icon'];
+const keyBody = o => Object.fromEntries(KEY_FIELDS.filter(f => o && o[f] != null && o[f] !== '').map(f => [f, o[f]]));
+document.addEventListener('keydown', async e => {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || (e.key !== 'c' && e.key !== 'v')) return;
+  if (setOpen || e.target.closest('input, textarea, select, [contenteditable]')) return;   // champs de saisie : copier-coller normal
+  if (sel === null || twOpen) return;
+  if (S.side.includes(Number(sel)) || S.back === Number(sel)) {
+    e.preventDefault(); return toast('Seules les touches de la grille se copient', true); }
+  e.preventDefault();
+  if (e.key === 'c') {
+    const k = S.keys[sel];
+    if (!k) return toast('Cette touche est vide : rien à copier', true);
+    if (k.action === 'folder') return toast('Un dossier ne se copie pas', true);
+    keyClip = JSON.parse(JSON.stringify(k)); toast('Touche copiée');
+  } else {
+    if (!keyClip) return toast('Rien à coller : copie d\'abord une touche (⌘C)', true);
+    const body = {hw: sel, paste: true, ...keyBody(keyClip)};
+    if (keyClip.alt) { body.alt = keyBody(keyClip.alt); if (keyClip.sync) body.sync = keyClip.sync; }
+    try { S = await api('/api/key', body); dirty = false; paint(); select(sel, true); } catch (_) {}
+  }
+});
+
 // Clic dans le vide (hors touches, éditeur et commandes) : plus aucune touche sélectionnée.
 document.addEventListener('click', e => {
   if (sel === null || e.target.closest('.key, #editor, header, #crumbs, #toasts, #modal, #tip, button, input, select, textarea, a, label')) return;
